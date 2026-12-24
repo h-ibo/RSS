@@ -35,7 +35,7 @@ def all_of(service, model):
 async def wait_idle(service):
     for _ in range(500):
         await asyncio.sleep(0.01)
-        if not service.queue._waiting and service.queue.active is None and not service.refreshing:
+        if not service.queue._waiting and not service.queue.active and not service.refreshing:
             return
     raise AssertionError("the queue did not finish")
 
@@ -244,12 +244,12 @@ def test_without_ollama_news_still_arrives_and_is_summarized_later(service, web,
     states = []
 
     def back():
-        states.append((len(all_of(service, Article)), service.queue.available))
+        states.append((len(all_of(service, Article)), service.queue.problem))
         ollama.running = True
         return service.refresh()
 
     run_service(service, back)
-    assert states == [(1, False)]
+    assert states == [(1, "llm_unavailable")]
     assert len(all_of(service, Summary)) == 1
 
 

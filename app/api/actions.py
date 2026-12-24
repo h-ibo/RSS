@@ -19,7 +19,9 @@ from app.core.queue import NEW, STARRED
 from app.core.retention import delete_articles
 from app.core.service import MODEL_SIZES, Service
 from app.core.textmatch import parse_keywords
+from app.core.version import RELEASES_PAGE
 from app.db.models import Article, SeenItem, Source, Topic
+from app.llm.providers import API_PROVIDERS
 from app.security.transport import FetchError, is_web_url
 
 router = APIRouter()
@@ -324,26 +326,75 @@ def set_theme(
 @router.post("/settings/ai")
 def set_ai(
     summary_lang: Lang,
-    model: Text,
-    ollama_url: Text,
+    model: Text = "",
+    ollama_url: Text = "",
     light_mode: Annotated[bool, Form()] = False,
     pause_on_battery: Annotated[bool, Form()] = False,
     translated_titles: Annotated[bool, Form()] = False,
     service: Service = Depends(service_of),
 ):
-    if not model.strip():
-        return _back("/settings/ai", "model_missing")
-    if not is_web_url(ollama_url.strip()):
-        return _back("/settings/ai", "bad_url")
-    service.update_settings(
-        summary_lang=summary_lang,
-        model=model.strip(),
-        ollama_url=ollama_url.strip().rstrip("/"),
-        light_mode=light_mode,
-        pause_on_battery=pause_on_battery,
-        translated_titles=translated_titles,
-    )
+    values: dict[str, object] = {
+        "summary_lang": summary_lang,
+        "light_mode": light_mode,
+        "translated_titles": translated_titles,
+    }
+    if service.local:  # the form shows these fields only for Ollama
+        if not model.strip():
+            return _back("/settings/ai", "model_missing")
+        if not is_web_url(ollama_url.strip()):
+            return _back("/settings/ai", "bad_url")
+        values |= {
+            "model": model.strip(),
+            "ollama_url": ollama_url.strip().rstrip("/"),
+            "pause_on_battery": pause_on_battery,
+        }
+    service.update_settings(**values)
     return _back("/settings/ai")
+
+
+def _use(service: Service, **values: object) -> None:
+    service.update_settings(**values)
+    service.queue.problem = None
+    if service.settings.onboarded:
+        service.call(lambda: service.spawn(service.enqueue()))
+
+
+@router.post("/ai/provider")
+def set_provider(
+    provider: Annotated[Literal["ollama", "anthropic", "openai", "gemini"], Form()],
+    next: Text,
+    service: Service = Depends(service_of),
+):
+    if provider != "ollama":
+        service.keys.load(provider)
+    _use(service, provider=provider)
+    return _back(next)
+
+
+@router.post("/ai/key")
+def set_key(model: Text, next: Text, key: Text = "", service: Service = Depends(service_of)):
+    """An empty key field keeps the stored key."""
+    provider = service.settings.provider
+    if service.local or not model.strip():
+        return _back(next, "model_missing")
+    stored = service.keys.save(provider, key.strip()) if key.strip() else True
+    if not service.keys.load(provider):
+        return _back(next, "key_missing")
+    models = service.settings.api_models | {provider: model.strip()}
+    _use(service, api_models=models)
+    return _back(next, "" if stored else "key_not_stored")
+
+
+@router.post("/ai/key/delete")
+def delete_key(next: Text, service: Service = Depends(service_of)):
+    if not service.local:
+        service.keys.delete(service.settings.provider)
+    return _back(next)
+
+
+@router.post("/update/visit", status_code=DONE)
+def visit_update() -> None:
+    webbrowser.open(RELEASES_PAGE)
 
 
 @router.post("/ai/pull")
@@ -376,6 +427,8 @@ async def finish(service: Service = Depends(service_of)):
 @router.post("/data/erase")
 async def erase(service: Service = Depends(service_of)):
     service.queue.clear()
+    for provider in API_PROVIDERS:
+        await asyncio.to_thread(service.keys.delete, provider)
     await asyncio.to_thread(service.db.erase)
     await asyncio.to_thread(service.update_settings)
     return RedirectResponse("/", 303)

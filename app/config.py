@@ -8,7 +8,8 @@ from platformdirs import user_data_dir
 
 APP_NAME = "Haber Özetleyici"
 APP_DIR_NAME = "HaberOzetleyici"
-VERSION = "0.1.0.dev0"
+VERSION = "0.1.0"
+REPOSITORY = "h-ibo/RSS"
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCALES_DIR = ROOT / "locales"

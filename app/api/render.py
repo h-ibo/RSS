@@ -10,6 +10,7 @@ from app.api import views
 from app.config import APP_NAME, VERSION, WEB_DIR
 from app.core.service import Service
 from app.i18n import LANGS, t
+from app.llm.providers import API_PROVIDERS
 
 env = Environment(
     loader=FileSystemLoader(WEB_DIR / "templates"),
@@ -34,6 +35,8 @@ def render(service: Service, template: str, **values: object) -> HTMLResponse:
         settings=settings,
         app_name=APP_NAME,
         version=VERSION,
+        update=service.update,
+        providers=API_PROVIDERS,
         **values,
     )
     return HTMLResponse(html)

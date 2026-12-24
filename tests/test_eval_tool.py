@@ -1,0 +1,25 @@
+import asyncio
+import json
+
+import httpx
+
+from app.llm.ollama import OllamaSummarizer
+from tools.eval_model import ITEMS, kept, run
+
+
+def test_eval_counts(ollama):
+    items = json.loads(ITEMS.read_text(encoding="utf-8"))
+    assert len(items) == 20
+    good = {"title": "4,2 milyon", "summary": [{"text": "9 kişi.", "source": 1}], "importance": 5}
+    ollama.answers = ["bad", "bad", json.dumps(good)]
+    llm = OllamaSummarizer("http://x", "llama3.1:8b", httpx.MockTransport(ollama))
+    row, notes = asyncio.run(run(llm, "tr", items[:2]))
+    assert row["no answer"] == 1
+    assert row["sentences not in source"] == "1/1"
+    assert row["facts kept"] == "1/3"
+    assert len(notes) == 2
+
+
+def test_fact_in_turkish_form():
+    assert kept("4.2 million", "4,2 milyon hasta")
+    assert not kept("12.1.6", "12.1.5 sürümü")

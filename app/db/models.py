@@ -21,6 +21,9 @@ class Source(SQLModel, table=True):
     error_count: int = 0
     last_error: str | None = None
     failing_since: NaiveDatetime | None = None
+    icon: bytes | None = None
+    icon_type: str | None = None
+    icon_checked: NaiveDatetime | None = None
 
 
 class SeenItem(SQLModel, table=True):

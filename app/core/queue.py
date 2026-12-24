@@ -1,4 +1,4 @@
-"""One summary at a time, most urgent first. A running job is never interrupted."""
+"""Summary jobs, most urgent first. A running job is never interrupted."""
 
 import asyncio
 import heapq
@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 USER = 0  # someone is waiting for it
 NEW = 1  # short summaries of new items
 STARRED = 3  # detailed text prepared in the background
+MAX_PARALLEL = 4
 
 
 class Job(NamedTuple):
@@ -41,22 +42,24 @@ class SummaryQueue:
         handler: Callable[[Job], Awaitable[None]],
         on_change: Callable[[], None],
         pause_background: Callable[[], bool] = lambda: False,
+        parallel: Callable[[], int] = lambda: 1,
     ) -> None:
         self._handler = handler
         self._on_change = on_change
         self._pause_background = pause_background
+        self._parallel = parallel
         self._heap: list[tuple[int, float, int, Job]] = []
         self._waiting: dict[Job, int] = {}  # job: priority
         self._ticket = itertools.count()
         self._wake = asyncio.Event()
         self._durations: deque[float] = deque(maxlen=10)
-        self.active: Job | None = None
-        self.available = True
+        self.active: set[Job] = set()
+        self.problem: str | None = None  # why summaries stopped
         self.paused = False
 
     def submit(self, job: Job, priority: int, published: datetime) -> None:
         """Within a priority the newest item goes first. Asking again can only raise a job."""
-        if job == self.active or self._waiting.get(job, 99) <= priority:
+        if job in self.active or self._waiting.get(job, 99) <= priority:
             return
         self._waiting[job] = priority
         age = -published.replace(tzinfo=UTC).timestamp()
@@ -72,11 +75,11 @@ class SummaryQueue:
         self._heap.clear()
 
     def has(self, job: Job) -> bool:
-        return job == self.active or job in self._waiting
+        return job in self.active or job in self._waiting
 
     def remaining(self) -> int:
         shorts = sum(job.kind == "short" for job in self._waiting)
-        return shorts + (self.active is not None and self.active.kind == "short")
+        return shorts + sum(job.kind == "short" for job in self.active)
 
     def average(self) -> float | None:
         return sum(self._durations) / len(self._durations) if self._durations else None
@@ -97,30 +100,35 @@ class SummaryQueue:
         return None
 
     async def run(self) -> None:
+        await asyncio.gather(*(self._work(number) for number in range(MAX_PARALLEL)))
+
+    async def _work(self, number: int) -> None:
         while True:
             self._wake.clear()
-            job = self._next()
+            # A local model takes one job at a time; the other workers then stay idle.
+            job = self._next() if number < self._parallel() else None
             if job is None:
-                self._on_change()
+                if number == 0:
+                    self._on_change()
                 try:
                     # When paused, look at the power supply again after a while.
                     await asyncio.wait_for(self._wake.wait(), 30 if self.paused else None)
                 except TimeoutError:
                     pass
                 continue
-            self.active = job
+            self.active.add(job)
             self._on_change()
             started = time.monotonic()
             try:
                 await self._handler(job)
-                self.available = True
+                self.problem = None
                 if job.kind == "short":
                     self._durations.append(time.monotonic() - started)
             except LLMUnavailable as exc:
                 log.warning("Summaries stopped: %s", exc)
-                self.available = False
+                self.problem = exc.code
                 self.cancel_background()
             except Exception:
                 log.exception("Summary job failed: %s %s", job.kind, job.article_id)
             finally:
-                self.active = None
+                self.active.discard(job)

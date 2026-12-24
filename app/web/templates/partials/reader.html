@@ -10,7 +10,7 @@
     <button class="button primary" data-key="o" hx-post="/article/{{ a.id }}/visit" hx-swap="none">{{ icon("external") }}<span>{{ t("reader.source") }}</span></button>
   </header>
   <div class="reader-body">
-    <p class="meta"><strong hx-disable>{{ row.source.name }}</strong> <time datetime="{{ a.published_at|iso }}" data-format="full"></time>
+    <p class="meta">{% if row.source.icon %}<img class="site-icon small" src="/sources/{{ row.source.id }}/icon" alt="">{% endif %}<strong hx-disable>{{ row.source.name }}</strong> <time datetime="{{ a.published_at|iso }}" data-format="full"></time>
       {% if a.importance %}<span>{{ t("reader.importance", n=a.importance) }}</span>{% endif %}
       {% if a.comments_url %}<button class="link" hx-post="/article/{{ a.id }}/visit?comments=true" hx-swap="none">{{ t("reader.comments") }}</button>{% endif %}</p>
     <h1 hx-disable>{{ row.title }}</h1>
@@ -32,7 +32,7 @@
       {% elif a.summary_error %}
       <p class="muted">{{ t("error." ~ a.summary_error) }}</p>
       {% else %}
-      <p class="muted">{{ t("error.llm_unavailable") }}</p>
+      <p class="muted">{{ t("error." ~ (problem or "llm_unavailable")) }}</p>
       {% endif %}
     {% elif row.summary %}
       <div class="sentences" hx-disable>

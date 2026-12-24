@@ -1,2 +1,31 @@
+<form class="inline" method="post" action="/ai/provider">
+  <input type="hidden" name="next" value="{{ next }}">
+  <select name="provider" aria-label="{{ t('ai.provider') }}">
+    <option value="ollama"{% if settings.provider == "ollama" %} selected{% endif %}>{{ t("ai.provider_local") }}</option>
+    {% for id, p in providers.items() %}<option value="{{ id }}"{% if settings.provider == id %} selected{% endif %}>{{ t("ai.provider_api", name=p.name) }}</option>{% endfor %}
+  </select>
+  <button class="button">{{ t("ai.choose") }}</button>
+</form>
+{% if settings.provider == "ollama" %}
 <p>{{ t("ai.local") }}</p>
 <div id="ai-status" class="box" hx-get="/ai/status" hx-trigger="load"><p class="muted">{{ t("ai.checking") }}</p></div>
+{% else %}
+{% set provider = providers[settings.provider] %}
+<p>{{ t("ai.remote", name=provider.name) }}</p>
+<div class="box">
+  <form class="stack" method="post" action="/ai/key">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label>{{ t("ai.key") }}<input type="password" name="key" autocomplete="off" spellcheck="false" placeholder="{{ t('ai.key_stored') if has_key else '' }}"><small>{{ t("ai.key_help", url=provider.key_url) }}</small></label>
+    <label>{{ t("ai.model") }}<input name="model" required value="{{ api_model }}" spellcheck="false"></label>
+    <button class="button primary">{{ t("settings.save") }}</button>
+  </form>
+  {% if has_key %}
+  <div class="inline">
+    <button class="button" hx-post="/ai/test" hx-target="#ai-test" data-busy="{{ t('ai.testing') }}">{{ t("ai.test_api") }}</button>
+    <form method="post" action="/ai/key/delete"><input type="hidden" name="next" value="{{ next }}"><button class="button danger">{{ t("ai.key_delete") }}</button></form>
+  </div>
+  <div id="ai-test"></div>
+  <p class="fine">{{ t("ai.tokens") }} <data value="{{ tokens }}">{{ tokens }}</data></p>
+  {% endif %}
+</div>
+{% endif %}

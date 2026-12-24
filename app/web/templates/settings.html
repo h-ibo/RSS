@@ -23,11 +23,13 @@
     {% include "partials/ai_box.html" %}
     <form class="stack" method="post" action="/settings/ai">
       <label>{{ t("ai.summary_lang") }}{{ options("summary_lang", languages, settings.summary_lang) }}</label>
+      {% if settings.provider == "ollama" %}
       <label>{{ t("ai.model") }}<input name="model" required value="{{ settings.model }}" spellcheck="false"></label>
       <label>{{ t("ai.url") }}<input name="ollama_url" required value="{{ settings.ollama_url }}" spellcheck="false"></label>
+      {% endif %}
       {% call checkbox("translated_titles", settings.translated_titles) %}{{ t("ai.titles") }}{% endcall %}
       {% call checkbox("light_mode", settings.light_mode) %}{{ t("ai.light_mode") }}{% endcall %}
-      {% call checkbox("pause_on_battery", settings.pause_on_battery) %}{{ t("ai.battery") }}{% endcall %}
+      {% if settings.provider == "ollama" %}{% call checkbox("pause_on_battery", settings.pause_on_battery) %}{{ t("ai.battery") }}{% endcall %}{% endif %}
       <button class="button primary">{{ t("settings.save") }}</button>
     </form>
     {% elif tab == "general" %}

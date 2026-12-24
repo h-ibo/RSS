@@ -10,9 +10,15 @@ from sqlmodel import Session, SQLModel, create_engine
 
 from app.db import models  # noqa: F401 - registers the tables
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 # MIGRATIONS[n] holds the statements that take the database from version n to n + 1.
-MIGRATIONS: dict[int, list[str]] = {}
+MIGRATIONS: dict[int, list[str]] = {
+    1: [
+        "ALTER TABLE source ADD COLUMN icon BLOB",
+        "ALTER TABLE source ADD COLUMN icon_type VARCHAR",
+        "ALTER TABLE source ADD COLUMN icon_checked DATETIME",
+    ],
+}
 
 
 def _pragmas(connection, _record) -> None:

@@ -3,11 +3,12 @@
 import re
 
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, Response, StreamingResponse
 from sqlmodel import select
 
 from app.api import views
 from app.api.render import page, render, service_of
+from app.config import now
 from app.core.service import Service
 from app.db.models import Source, Topic
 
@@ -85,8 +86,14 @@ def reader_response(service: Service, article_id: int, tab: str):
         if found is None:
             raise HTTPException(404)
         data = views.reader(service, session, found)
-    average = service.queue.average()
-    return render(service, "partials/reader.html", reader=data, row=found, tab=tab, average=average)
+    return render(
+        service,
+        "partials/reader.html",
+        reader=data,
+        row=found,
+        tab=tab,
+        problem=service.queue.problem,
+    )
 
 
 @router.get("/article/{article_id}/reader")
@@ -95,8 +102,13 @@ def reader(article_id: int, tab: str = "short", service: Service = Depends(servi
 
 
 def _setup_lists(service: Service) -> dict:
+    settings = service.settings
+    current_month = settings.tokens_month == f"{now():%Y-%m}"
     with service.db.read() as session:
         return {
+            "has_key": not service.local and bool(service.keys.load(settings.provider)),
+            "api_model": "" if service.local else service.api_model(settings.provider),
+            "tokens": settings.tokens_used if current_month else 0,
             "sources": list(session.exec(select(Source).order_by(Source.id)).all()),
             "topics": list(session.exec(select(Topic).order_by(Topic.id)).all()),
         }
@@ -149,3 +161,13 @@ async def events(service: Service = Depends(service_of)):
                 service.publish_progress()
 
     return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+@router.get("/sources/{source_id}/icon")
+def icon(source_id: int, service: Service = Depends(service_of)):
+    with service.db.read() as session:
+        source = session.get(Source, source_id)
+    if source is None or not source.icon:
+        raise HTTPException(404)
+    headers = {"Cache-Control": "private, max-age=86400"}
+    return Response(source.icon, media_type=source.icon_type, headers=headers)

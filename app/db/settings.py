@@ -18,13 +18,17 @@ class Settings(BaseModel):
     summary_lang: str = "en"
     theme: str = "system"  # system, light, dark
     onboarded: bool = False
-    model: str = STANDARD_MODEL
+    provider: str = "ollama"  # or a key of API_PROVIDERS
+    api_models: dict[str, str] = {}  # provider: model, where it is not the default
+    model: str = STANDARD_MODEL  # the Ollama model
     ollama_url: str = "http://127.0.0.1:11434"
     light_mode: bool = False
     pause_on_battery: bool = True
     translated_titles: bool = True
     keep_days: int = 30
     last_refresh: str | None = None
+    tokens_month: str = ""  # "2026-12"
+    tokens_used: int = 0  # by API providers in that month
 
 
 def load_settings(db: Database) -> Settings:

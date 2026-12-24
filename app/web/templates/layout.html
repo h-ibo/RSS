@@ -19,6 +19,7 @@
   {% endfor %}
   {% endif %}
   <div class="nav-foot">
+    {% if update %}<button class="update" hx-post="/update/visit" hx-swap="none">{{ t("update.available", version=update) }}</button>{% endif %}
     {% for name, days in nav.failing %}
     <a class="failing" href="/settings/sources" hx-disable>{{ t("nav.failing", name=name, n=days) if days else t("nav.failing_today", name=name) }}</a>
     {% endfor %}

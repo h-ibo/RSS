@@ -1,8 +1,11 @@
 """What the app needs from a text model, whichever provider runs it."""
 
+import json
+from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator
 from functools import cache
-from typing import Protocol
+
+from pydantic import ValidationError
 
 from app.config import PROMPTS_DIR
 from app.llm.schemas import ShortSummary
@@ -12,19 +15,18 @@ MAX_INPUT_CHARS = 12_000
 
 
 class LLMUnavailable(Exception):
-    """The provider cannot be reached or the model is missing. Waiting jobs stop too."""
+    """The provider cannot be used now. Waiting background jobs stop too.
+
+    `code` is a stable name that the interface translates (error.<code>).
+    """
+
+    def __init__(self, code: str = "llm_unavailable", detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
 
 
 class LLMBadOutput(Exception):
     """The model answered, but not in the requested form."""
-
-
-class Summarizer(Protocol):
-    model: str
-
-    async def short_summary(self, sentences: list[str], lang: str) -> ShortSummary: ...
-
-    def detailed(self, text: str, lang: str) -> AsyncIterator[str]: ...
 
 
 @cache
@@ -66,3 +68,40 @@ def split_text(text: str, limit: int = MAX_INPUT_CHARS) -> list[str]:
     if current.strip():
         chunks.append(current)
     return chunks
+
+
+class Summarizer(ABC):
+    """A provider only has to say how one request is sent; the rest is shared."""
+
+    model: str
+    parallel = 1  # requests at the same time
+    schema: dict = ShortSummary.model_json_schema()
+    tokens = 0  # used by this object so far, where the provider bills them
+
+    @abstractmethod
+    def _chat(self, system: str, user: str, schema: dict | None = None) -> AsyncIterator[str]:
+        """Stream the answer. With a schema the answer is JSON that follows it."""
+
+    async def short_summary(self, sentences: list[str], lang: str) -> ShortSummary:
+        system = prompt(lang, "short") + "\n" + json.dumps(self.schema)
+        user = as_data(number_sentences(sentences))
+        error: ValidationError | None = None
+        for _ in range(2):
+            answer = "".join([part async for part in self._chat(system, user, self.schema)])
+            try:
+                return ShortSummary.model_validate_json(answer)
+            except ValidationError as exc:
+                error = exc
+        raise LLMBadOutput("short_summary") from error
+
+    async def detailed(self, text: str, lang: str) -> AsyncIterator[str]:
+        chunks = split_text(text)
+        while len(chunks) > 1:  # too long for one request: summarize parts, then join them
+            notes = []
+            for chunk in chunks:
+                parts = self._chat(prompt(lang, "notes"), as_data(chunk))
+                notes.append("".join([p async for p in parts]))
+            shorter = split_text("\n\n".join(notes))
+            chunks = shorter if len(shorter) < len(chunks) else shorter[:1]
+        async for part in self._chat(prompt(lang, "detailed"), as_data(chunks[0])):
+            yield part

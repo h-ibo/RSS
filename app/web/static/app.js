@@ -203,6 +203,9 @@ document.addEventListener("htmx:afterSettle", () => {
   if (panes) markOpen();
 });
 
+for (const el of document.querySelectorAll("data[value]")) {
+  el.textContent = new Intl.NumberFormat(lang).format(el.value);
+}
 showDates();
 showStatus($("#status")?.textContent.trim());
 setInterval(showDates, 60000);

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import httpx
 import pytest
+from keyring.errors import PasswordDeleteError
 
 from app.core.service import Service
 from app.db.writer import Database
@@ -103,6 +104,25 @@ class FakeOllama:
 @pytest.fixture(autouse=True)
 def turkish_system(monkeypatch):
     monkeypatch.setattr("app.db.settings.system_lang", lambda: "tr")
+
+
+@pytest.fixture(autouse=True)
+def vault(monkeypatch) -> dict:
+    """Stands in for the system key store, so that tests never touch the real one."""
+    store: dict = {}
+
+    def delete(service, name):
+        if store.pop(name, None) is None:
+            raise PasswordDeleteError
+
+    monkeypatch.setattr("keyring.get_password", lambda service, name: store.get(name))
+    monkeypatch.setattr(
+        "keyring.set_password", lambda service, name, key: store.update({name: key})
+    )
+    monkeypatch.setattr("keyring.delete_password", delete)
+    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    return store
 
 
 @pytest.fixture

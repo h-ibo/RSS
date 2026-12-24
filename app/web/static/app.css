@@ -245,3 +245,7 @@ kbd, code { font: 13px ui-monospace, monospace; background: var(--side); border-
   .status { display: none; }
   .topbar { justify-content: flex-end; }
 }
+
+.site-icon { width: 22px; height: 22px; border-radius: 5px; object-fit: contain; flex: none; }
+.site-icon.small { width: 16px; height: 16px; border-radius: 3px; }
+.update { padding: 4px 12px; color: var(--accent); font-size: 13px; text-decoration: underline; }

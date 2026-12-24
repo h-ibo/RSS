@@ -1,0 +1,85 @@
+"""Site icons: downloaded through the guarded client and served from the database."""
+
+import asyncio
+from datetime import timedelta
+from html.parser import HTMLParser
+from urllib.parse import urljoin
+
+import httpx
+from sqlmodel import or_, select
+
+from app.config import now
+from app.db.models import Source
+from app.db.writer import Database
+from app.security.transport import FetchError, fetch
+
+MAX_ICON = 200 * 1024
+RETRY = timedelta(days=30)
+# Recognized by content, not by what the site says. SVG is left out: it can carry scripts.
+SIGNATURES = {
+    b"\x89PNG\r\n\x1a\n": "image/png",
+    b"\x00\x00\x01\x00": "image/x-icon",
+    b"\xff\xd8\xff": "image/jpeg",
+    b"GIF8": "image/gif",
+}
+
+
+def image_type(body: bytes) -> str | None:
+    if body[:4] == b"RIFF" and body[8:12] == b"WEBP":
+        return "image/webp"
+    return next((kind for start, kind in SIGNATURES.items() if body.startswith(start)), None)
+
+
+class _IconLinks(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.links: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        a = dict(attrs)
+        rel = (a.get("rel") or "").lower().split()
+        if tag == "link" and a.get("href") and ("icon" in rel or "apple-touch-icon" in rel):
+            self.links.append(a["href"])
+
+
+async def find_icon(client: httpx.AsyncClient, site: str) -> tuple[bytes, str] | None:
+    links = []
+    try:
+        page = await fetch(client, site)
+        finder = _IconLinks()
+        finder.feed(page.body.decode("utf-8", "replace"))
+        links = [urljoin(page.url, link) for link in finder.links[:3]]
+    except FetchError:
+        pass
+    for link in [*links, urljoin(site, "/favicon.ico")]:
+        try:
+            body = (await fetch(client, link, max_bytes=MAX_ICON)).body
+        except FetchError:
+            continue
+        if kind := image_type(body):
+            return body, kind
+    return None
+
+
+async def update_icons(client: httpx.AsyncClient, db: Database) -> bool:
+    """Look for the icons that were not looked for lately. True if any was found."""
+
+    def missing() -> list[tuple[int, str]]:
+        with db.read() as session:
+            due = or_(Source.icon_checked.is_(None), Source.icon_checked < now() - RETRY)
+            sources = session.exec(select(Source).where(Source.enabled, due)).all()
+            return [(s.id, s.site_url or s.feed_url) for s in sources]
+
+    def save(source_id: int, found: tuple[bytes, str] | None) -> None:
+        with db.write() as session:
+            if source := session.get(Source, source_id):
+                source.icon_checked = now()
+                if found:
+                    source.icon, source.icon_type = found
+
+    any_found = False
+    for source_id, site in await asyncio.to_thread(missing):
+        found = await find_icon(client, site)
+        await asyncio.to_thread(save, source_id, found)
+        any_found = any_found or found is not None
+    return any_found

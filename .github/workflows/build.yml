@@ -1,0 +1,80 @@
+name: build
+
+# Installers. A version tag also makes a draft release, which a person checks and publishes.
+on:
+  push:
+    tags: ["v*"]
+    branches: [main]
+    paths: ["packaging/**", ".github/workflows/build.yml", "uv.lock", "app/main.py"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --no-dev --group packaging
+      - run: uv run --no-sync pyinstaller --noconfirm packaging/app.spec
+      - name: Self-test of the packaged app
+        run: '"dist/Haber Özetleyici.app/Contents/MacOS/HaberOzetleyici" --self-test'
+      - run: |
+          version=$(uv run --no-sync python -c "from app.config import VERSION; print(VERSION)")
+          uv run --no-sync dmgbuild -s packaging/macos/dmg.py "Haber Özetleyici" "dist/HaberOzetleyici-$version-macos-arm64.dmg"
+          ls -lh dist/*.dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked --no-dev --group packaging
+      - run: uv run --no-sync pyinstaller --noconfirm packaging/app.spec
+      - name: Self-test of the packaged app
+        run: dist/HaberOzetleyici/HaberOzetleyici.exe --self-test
+      - name: Installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          Invoke-WebRequest "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile build/MicrosoftEdgeWebview2Setup.exe
+          $signature = Get-AuthenticodeSignature build/MicrosoftEdgeWebview2Setup.exe
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "O=Microsoft Corporation") { throw "WebView2 setup is not signed by Microsoft" }
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup --yes --no-progress }
+          $version = uv run --no-sync python -c "from app.config import VERSION; print(VERSION)"
+          & $iscc "/DVersion=$version" packaging\windows\setup.iss
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
+          Get-ChildItem dist\*.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+          path: files
+      - run: |
+          cd files && sha256sum * | tee SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes *
+        env:
+          GH_TOKEN: ${{ github.token }}

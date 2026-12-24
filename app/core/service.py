@@ -5,6 +5,7 @@ import logging
 import math
 import platform
 import shutil
+import threading
 import time
 from pathlib import Path
 
@@ -17,14 +18,20 @@ from app.core import verify
 from app.core.events import Broker
 from app.core.extractor import article_text
 from app.core.fetcher import newest_first, refresh_all
-from app.core.queue import NEW, STARRED, USER, Job, SummaryQueue, on_battery
+from app.core.icons import update_icons
+from app.core.queue import MAX_PARALLEL, NEW, STARRED, USER, Job, SummaryQueue, on_battery
 from app.core.retention import clean
+from app.core.version import newer_version
 from app.db.models import Article, Summary
 from app.db.settings import LIGHT_MODEL, STANDARD_MODEL, load_settings, save_settings
 from app.db.writer import Database
 from app.i18n import t
+from app.llm.anthropic import AnthropicSummarizer
 from app.llm.ollama import OllamaSummarizer
-from app.llm.summarizer import LLMBadOutput, LLMUnavailable
+from app.llm.openai import GEMINI_URL, OPENAI_URL, OpenAISummarizer
+from app.llm.providers import API_PROVIDERS
+from app.llm.summarizer import LLMBadOutput, LLMUnavailable, Summarizer
+from app.security.keys import KeyStore
 from app.security.session import SessionGate
 from app.security.transport import FetchError
 
@@ -46,12 +53,17 @@ class Service:
         self.db = db
         self.client = client
         self.gate = SessionGate()
+        self.keys = KeyStore()
+        self.update: str | None = None  # a newer version of the app
+        self._settings_lock = threading.RLock()
         self.settings = load_settings(db)
         self.broker = Broker()
         self.queue = SummaryQueue(
             self._run_job,
             self.publish_progress,
-            lambda: self.settings.pause_on_battery and on_battery(),
+            # Only a local model costs battery.
+            lambda: self.local and self.settings.pause_on_battery and on_battery(),
+            lambda: 1 if self.local else MAX_PARALLEL,
         )
         self.partial: dict[Job, str] = {}  # detailed text while it is being written
         self.refreshing: tuple[int, int] | None = None
@@ -66,8 +78,14 @@ class Service:
         self._loop = asyncio.get_running_loop()
         self.spawn(self.queue.run())
         self.spawn(asyncio.to_thread(self._clean))
+        self.spawn(self._begin())
+
+    async def _begin(self) -> None:
+        if not self.local:
+            await asyncio.to_thread(self.keys.load, self.settings.provider)
         if self.settings.onboarded:
-            self.spawn(self.refresh())
+            await self.refresh()
+            self.update = await newer_version(self.client)
 
     async def stop(self) -> None:
         for task in list(self._tasks):
@@ -94,13 +112,41 @@ class Service:
             clean(session, self.settings.keep_days)
 
     def update_settings(self, **values: object) -> None:
-        save_settings(self.db, **values)
-        self.settings = load_settings(self.db)
+        with self._settings_lock:
+            save_settings(self.db, **values)
+            self.settings = load_settings(self.db)
 
-    def llm(self, model: str | None = None) -> OllamaSummarizer:
-        return OllamaSummarizer(
-            self.settings.ollama_url, model or self.settings.model, self._llm_transport
-        )
+    @property
+    def local(self) -> bool:
+        return self.settings.provider == "ollama"
+
+    def api_model(self, provider: str) -> str:
+        return self.settings.api_models.get(provider) or API_PROVIDERS[provider].default_model
+
+    def ollama(self) -> OllamaSummarizer:
+        return OllamaSummarizer(self.settings.ollama_url, self.settings.model, self._llm_transport)
+
+    def llm(self) -> Summarizer:
+        """The chosen provider."""
+        if self.local:
+            return self.ollama()
+        provider = self.settings.provider
+        key = self.keys.cached(provider)
+        if not key:
+            raise LLMUnavailable("key_missing")
+        model = self.api_model(provider)
+        if provider == "anthropic":
+            return AnthropicSummarizer(key, model)
+        url = GEMINI_URL if provider == "gemini" else OPENAI_URL
+        return OpenAISummarizer(key, model, url, self._llm_transport)
+
+    def _count_tokens(self, tokens: int) -> None:
+        if not tokens:
+            return
+        month = f"{now():%Y-%m}"
+        with self._settings_lock:  # several jobs can finish together
+            before = self.settings.tokens_used if self.settings.tokens_month == month else 0
+            self.update_settings(tokens_month=month, tokens_used=before + tokens)
 
     # --- events -----------------------------------------------------------------------------
 
@@ -119,8 +165,8 @@ class Service:
             elif average := self.queue.average():
                 minutes = math.ceil(average * waiting / 60)
                 parts.append(t(lang, "progress.minutes", n=minutes))
-        elif not self.refreshing and not self.queue.available:
-            parts.append(t(lang, "progress.no_llm"))
+        elif not self.refreshing and self.queue.problem:
+            parts.append(t(lang, f"error.{self.queue.problem}"))
         return {
             "text": " · ".join(parts),
             "busy": bool(self.refreshing),
@@ -152,6 +198,7 @@ class Service:
         await self.enqueue()
         self.broker.publish("list")
         self.publish_progress()
+        self.spawn(update_icons(self.client, self.db))
 
     async def enqueue(self) -> None:
         """Queue every recent article without a summary, and detailed texts of starred ones."""
@@ -263,7 +310,10 @@ class Service:
     async def _short(self, job: Job, text: str) -> None:
         source = verify.split_sentences(text)
         llm = self.llm()
-        result = await llm.short_summary(source, job.lang)
+        try:
+            result = await llm.short_summary(source, job.lang)
+        finally:
+            await asyncio.to_thread(self._count_tokens, llm.tokens)
         sentences = []
         for sentence in result.summary:
             index = sentence.source
@@ -289,12 +339,15 @@ class Service:
         llm = self.llm()
         written = ""
         last = 0.0
-        async for part in llm.detailed(text, job.lang):
-            written += part
-            self.partial[job] = written
-            if time.monotonic() - last > 0.15:
-                last = time.monotonic()
-                self.broker.publish("detail", id=job.article_id, text=written)
+        try:
+            async for part in llm.detailed(text, job.lang):
+                written += part
+                self.partial[job] = written
+                if time.monotonic() - last > 0.15:
+                    last = time.monotonic()
+                    self.broker.publish("detail", id=job.article_id, text=written)
+        finally:
+            await asyncio.to_thread(self._count_tokens, llm.tokens)
         if not written.strip():
             raise LLMBadOutput("detailed")
         summary = Summary(
@@ -311,14 +364,14 @@ class Service:
 
     async def model_status(self) -> dict:
         try:
-            names = await self.llm().models()
+            names = await self.ollama().models()
         except LLMUnavailable:
             names = None
         memory = psutil.virtual_memory().total / GB
         wanted = self.settings.model
         installed = names is not None and (wanted in names or f"{wanted}:latest" in names)
         if installed:
-            self.queue.available = True
+            self.queue.problem = None
         return {
             "running": names is not None,
             "installed": installed,
@@ -347,14 +400,14 @@ class Service:
     async def _pull(self, model: str) -> None:
         last = 0.0
         try:
-            async for done, total in self.llm().pull(model):
+            async for done, total in self.ollama().pull(model):
                 self.pull |= {"done": done, "total": total}
                 if time.monotonic() - last > 0.3:
                     last = time.monotonic()
                     self.broker.publish("pull", done=done, total=total)
             self.pull = None
             await asyncio.to_thread(self.update_settings, model=model)
-            self.queue.available = True
+            self.queue.problem = None
             if self.settings.onboarded:
                 await self.enqueue()
         except LLMUnavailable as exc:
@@ -368,14 +421,17 @@ class Service:
         source = verify.split_sentences(t(lang, "test.sample"))
         started = time.monotonic()
         try:
-            result = await self.llm().short_summary(source, lang)
-        except LLMUnavailable:
-            return {"error": "llm_unavailable"}
+            llm = self.llm()
+            result = await llm.short_summary(source, lang)
+        except LLMUnavailable as exc:
+            return {"error": exc.code}
         except LLMBadOutput:
             return {"error": "bad_output"}
         seconds = time.monotonic() - started
+        await asyncio.to_thread(self._count_tokens, llm.tokens)
+        self.queue.problem = None
         return {
             "text": " ".join(s.text for s in result.summary),
             "seconds": max(1, round(seconds)),
-            "slow": seconds > SLOW_SECONDS,
+            "slow": self.local and seconds > SLOW_SECONDS,
         }

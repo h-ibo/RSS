@@ -8,6 +8,12 @@ uv run ruff check . && uv run ruff format --check .
 
 The tests need neither the internet nor Ollama.
 
+## Installers and models
+
+- Version: change it in `pyproject.toml` and `app/config.py`, then push the tag `vX.Y.Z`. The build
+  workflow makes a draft release with both installers. Scan them on VirusTotal before publishing.
+- To compare summary models: `uv run python -m tools.eval_model llama3.1:8b llama3.2:3b`.
+
 ## Rules the code relies on
 
 - **Texts**: never write visible text in code or templates. Add a key to both `locales/tr.json` and

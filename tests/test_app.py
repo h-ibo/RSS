@@ -152,3 +152,28 @@ def test_both_languages_have_every_text():
         )
     }
     assert used and used <= tr.keys(), used - tr.keys()
+
+
+def test_provider_settings(ready, service, vault):
+    page = ready.post("/ai/provider", data={"provider": "gemini", "next": "/settings/ai"}).text
+    assert "Google Gemini sunucularına gönderilir" in page and "gemini-3.8-flash" in page
+    form = {"model": "gemini-x", "next": "/settings/ai"}
+    assert "API anahtarı girilmemiş." in ready.post("/ai/key", data=form).text
+    page = ready.post("/ai/key", data=form | {"key": "secret-key"}).text
+    assert vault == {"gemini": "secret-key"}
+    assert "secret-key" not in page and "gemini-x" in page
+    data = {"summary_lang": "en", "translated_titles": "true"}
+    assert ready.post("/settings/ai", data=data).status_code == 200
+    assert service.settings.summary_lang == "en" and service.settings.model == "llama3.1:8b"
+    ready.post("/data/erase")
+    assert vault == {}
+
+
+def test_new_version_notice(ready, service, monkeypatch):
+    opened = []
+    monkeypatch.setattr("webbrowser.open", opened.append)
+    assert "Yeni sürüm var" not in ready.get("/").text
+    service.update = "9.0.0"
+    assert "Yeni sürüm var: 9.0.0" in ready.get("/").text
+    ready.post("/update/visit")
+    assert opened == ["https://github.com/h-ibo/RSS/releases/latest"]

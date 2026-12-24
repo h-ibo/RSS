@@ -2,17 +2,25 @@
 
 import argparse
 import logging
+import os
 import socket
+import sys
+import tempfile
 import threading
 import time
 import webbrowser
+from logging.handlers import RotatingFileHandler
 
+import httpx
 import uvicorn
 
 from app.api.server import create_app
 from app.config import APP_NAME, data_dir
 from app.core.service import Service
 from app.db.writer import Database
+from app.i18n import LANGS
+from app.llm.anthropic import AnthropicSummarizer
+from app.llm.summarizer import prompt
 from app.security.transport import safe_client
 
 
@@ -21,14 +29,60 @@ class Server(uvicorn.Server):
         """The window, not the server thread, decides when the app ends."""
 
 
+def set_up_log() -> None:
+    """The packaged app has no terminal, so it writes to a file in the data folder."""
+    if getattr(sys, "frozen", False):
+        path = data_dir() / "haber.log"
+        handler = RotatingFileHandler(path, maxBytes=500_000, backupCount=1, encoding="utf-8")
+    else:
+        handler = logging.StreamHandler()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        handlers=[handler],
+    )
+    for name in ("httpx", "httpx2", "anthropic", "uvicorn", "trafilatura"):
+        logging.getLogger(name).setLevel(logging.WARNING)  # httpx would log every address
+
+
+def self_test(url: str) -> None:
+    """Used by CI on the packaged app, where a missing file shows only when it is needed."""
+    import keyring
+    import trafilatura
+
+    with httpx.Client(follow_redirects=True, trust_env=False) as client:
+        page = client.get(url)
+        page.raise_for_status()
+        if page.url.path != "/welcome/hello":
+            raise SystemExit(f"unexpected page: {page.url.path}")
+        base = str(page.url.join("/"))
+        for path in ("static/app.js", "static/vendor/htmx.min.js", "settings/ai", "ai/status"):
+            client.get(base + path).raise_for_status()
+    text = trafilatura.extract("<html><body><article><p>" + "Test text. " * 40 + "</p></article>")
+    if not text:
+        raise SystemExit("article extraction does not work")
+    for lang in LANGS:
+        prompt(lang, "short")
+    AnthropicSummarizer("key", "model")._client()
+    if sys.platform != "linux":
+        import webview  # noqa: F401
+
+        if "fail" in type(keyring.get_keyring()).__module__:
+            raise SystemExit("no system key store")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=APP_NAME)
     parser.add_argument(
         "--browser", action="store_true", help="use the default browser instead of a window"
     )
+    parser.add_argument(
+        "--self-test", action="store_true", help="check that the packaged parts load, then exit"
+    )
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # it would log every address
+    if args.self_test:
+        os.environ["HABER_DATA_DIR"] = tempfile.mkdtemp()
+    set_up_log()
 
     service = Service(Database(data_dir() / "haber.sqlite3"), safe_client())
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -37,7 +91,7 @@ def main() -> None:
         uvicorn.Config(
             create_app(service),
             access_log=False,
-            log_level="warning",
+            log_config=None,
             timeout_graceful_shutdown=1,  # an open event stream must not hold up closing
         )
     )
@@ -50,7 +104,9 @@ def main() -> None:
 
     url = f"http://127.0.0.1:{listener.getsockname()[1]}/?t={service.gate.new_code()}"
     try:
-        if args.browser:
+        if args.self_test:
+            self_test(url)
+        elif args.browser:
             webbrowser.open(url)
             print("Ctrl+C to quit")
             thread.join()
