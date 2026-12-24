@@ -2,8 +2,8 @@ import pytest
 
 from app.core.identity import clean_url, item_key
 from app.core.matcher import match
-from app.core.textmatch import find, parse_keywords, simplify
-from app.core.verify import LOCATED, MISSING, VERIFIED, check, split_sentences
+from app.core.textmatch import find, parse_keywords, simplify, wrong_language
+from app.core.verify import LOCATED, MISSING, VERIFIED, check, locate, split_sentences
 from app.db.models import Topic
 from app.security.sanitize import markdown_to_html, to_text
 
@@ -112,3 +112,23 @@ def test_model_markdown_cannot_carry_html_or_links():
     assert "<strong>kalın</strong>" in html
     for tag in ("<img", "<a", "<div"):
         assert tag not in html
+
+
+def test_wrong_sentence_number_is_corrected():
+    source = ["Something happened.", "Filler.", "More filler.", "It affects 17.45 million people."]
+    assert locate("17,45 milyon kişi etkilendi.", 1, source) == (4, "verified")
+    assert locate("18 milyon kişi etkilendi.", 1, source) == (1, "missing")
+
+
+@pytest.mark.parametrize(
+    ("text", "lang", "expected"),
+    [
+        ("The company has fixed the bug and is ready to ship it.", "tr", True),
+        ("The company has fixed the bug and is ready to ship it.", "en", False),
+        ("Şirket bu açığı kapattı ve kullanıcılar için bir güncelleme yayımladı.", "tr", False),
+        ("Şirket bu açığı kapattı ve kullanıcılar için bir güncelleme yayımladı.", "en", True),
+        ("Chrome 151 çıktı.", "tr", False),
+    ],
+)
+def test_wrong_language(text, lang, expected):
+    assert wrong_language(text, lang) is expected

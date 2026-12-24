@@ -14,6 +14,7 @@ from app.core.version import RELEASES_API, newer_version
 from app.db.models import Source, Summary
 from app.db.writer import SCHEMA_VERSION, Database
 from app.llm.anthropic import AnthropicSummarizer
+from app.llm.ollama import OllamaSummarizer
 from app.llm.openai import OpenAISummarizer
 from app.llm.summarizer import LLMBadOutput, LLMUnavailable
 from app.security.keys import KeyStore
@@ -234,3 +235,18 @@ def test_database_from_the_first_version_is_upgraded(tmp_path):
         assert (
             session.connection().exec_driver_sql("PRAGMA user_version").scalar() == SCHEMA_VERSION
         )
+
+
+def test_summary_in_the_wrong_language_is_asked_again(ollama):
+    def answer(text):
+        summary = [{"text": text, "source": 1}]
+        return json.dumps({"title": "T", "summary": summary, "importance": 2})
+
+    english = "The company has fixed the bug and is ready to ship it."
+    ollama.answers = [answer(english), answer("Şirket açığı kapattı.")]
+    llm = OllamaSummarizer("http://x", "llama3.1:8b", httpx.MockTransport(ollama))
+    result = asyncio.run(llm.short_summary([english], "tr"))
+    assert result.summary[0].text == "Şirket açığı kapattı."
+    assert "Türkçe değildi" in ollama.chats[1]["messages"][1]["content"]
+    ollama.answers = [answer(english)] * 2
+    assert asyncio.run(llm.short_summary([english], "tr")).summary[0].text == english

@@ -14,7 +14,8 @@ import time
 from pathlib import Path
 
 from app.config import ROOT
-from app.core.verify import MISSING, check, split_sentences
+from app.core.textmatch import wrong_language
+from app.core.verify import MISSING, locate, split_sentences
 from app.llm.ollama import OllamaSummarizer
 from app.llm.summarizer import LLMBadOutput, LLMUnavailable
 
@@ -29,7 +30,7 @@ def kept(fact: str, text: str) -> bool:
 
 async def run(llm: OllamaSummarizer, lang: str, items: list[dict]) -> tuple[dict, list[str]]:
     seconds, notes = [], []
-    failed = missing = sentences = facts = facts_kept = importance = 0
+    failed = wrong_lang = missing = sentences = facts = facts_kept = importance = 0
     for item in items:
         source = split_sentences(f"{item['title']}.\n{item['text']}")
         started = time.monotonic()
@@ -42,20 +43,24 @@ async def run(llm: OllamaSummarizer, lang: str, items: list[dict]) -> tuple[dict
             continue
         seconds.append(time.monotonic() - started)
         text = " ".join(s.text for s in result.summary)
-        states = [check(s.text, s.source, source) for s in result.summary]
+        states = [locate(s.text, s.source, source)[1] for s in result.summary]
+        in_other = wrong_language(text, lang)
+        wrong_lang += in_other
         sentences += len(states)
         missing += states.count(MISSING)
         facts_kept += sum(kept(f, f"{result.title} {text}") for f in item["facts"])
         importance += result.importance in item["importance"]
         expected = "/".join(map(str, item["importance"]))
         notes.append(
-            f"### {item['id']}\n\n**{result.title}**\n\n{text}\n\n"
+            f"### {item['id']}{' (wrong language)' if in_other else ''}\n\n"
+            f"**{result.title}**\n\n{text}\n\n"
             f"Importance {result.importance} (expected {expected}), "
             f"not in the source: {states.count(MISSING)}. Language 1-5: __  Invented facts: __\n"
         )
     return {
         "model": llm.model,
         "no answer": failed,
+        "wrong language": wrong_lang,
         "sentences not in source": f"{missing}/{sentences}",
         "facts kept": f"{facts_kept}/{facts}",
         "importance as expected": f"{importance}/{len(items)}",

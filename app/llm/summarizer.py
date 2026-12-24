@@ -8,10 +8,21 @@ from functools import cache
 from pydantic import ValidationError
 
 from app.config import PROMPTS_DIR
+from app.core.textmatch import wrong_language
 from app.llm.schemas import ShortSummary
 
 # 8,192 tokens of context minus instructions and answer; Turkish runs near 2.5 characters a token.
 MAX_INPUT_CHARS = 12_000
+
+
+REMINDER = {
+    "tr": "Başlığı ve özeti Türkçe yaz.",
+    "en": "Write the title and the summary in English.",
+}
+WRONG_LANGUAGE = {
+    "tr": "Önceki yanıtın Türkçe değildi. Bütün cümleleri Türkçeye çevirerek yeniden yaz.",
+    "en": "Your previous answer was not in English. Write every sentence again in English.",
+}
 
 
 class LLMUnavailable(Exception):
@@ -84,14 +95,21 @@ class Summarizer(ABC):
 
     async def short_summary(self, sentences: list[str], lang: str) -> ShortSummary:
         system = prompt(lang, "short") + "\n" + json.dumps(self.schema)
-        user = as_data(number_sentences(sentences))
+        user = as_data(number_sentences(sentences)) + "\n\n" + REMINDER[lang]
         error: ValidationError | None = None
+        result: ShortSummary | None = None
         for _ in range(2):
             answer = "".join([part async for part in self._chat(system, user, self.schema)])
             try:
-                return ShortSummary.model_validate_json(answer)
+                result = ShortSummary.model_validate_json(answer)
             except ValidationError as exc:
                 error = exc
+                continue
+            if not wrong_language(" ".join(s.text for s in result.summary), lang):
+                return result
+            user += "\n" + WRONG_LANGUAGE[lang]  # small models often keep the article's language
+        if result:  # in the wrong language it is still a summary
+            return result
         raise LLMBadOutput("short_summary") from error
 
     async def detailed(self, text: str, lang: str) -> AsyncIterator[str]:

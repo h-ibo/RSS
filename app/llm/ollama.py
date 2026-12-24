@@ -68,6 +68,7 @@ class OllamaSummarizer(Summarizer):
             ],
             "options": OPTIONS,
             "stream": True,
+            "think": False,  # models that can think would take minutes for each item
         }
         if schema:
             body["format"] = schema

@@ -15,6 +15,7 @@ def test_eval_counts(ollama):
     llm = OllamaSummarizer("http://x", "llama3.1:8b", httpx.MockTransport(ollama))
     row, notes = asyncio.run(run(llm, "tr", items[:2]))
     assert row["no answer"] == 1
+    assert row["wrong language"] == 0
     assert row["sentences not in source"] == "1/1"
     assert row["facts kept"] == "1/3"
     assert len(notes) == 2

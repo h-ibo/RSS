@@ -316,11 +316,11 @@ class Service:
             await asyncio.to_thread(self._count_tokens, llm.tokens)
         sentences = []
         for sentence in result.summary:
-            index = sentence.source
+            index, status = verify.locate(sentence.text, sentence.source, source)
             sentences.append(
                 {
                     "text": sentence.text,
-                    "status": verify.check(sentence.text, index, source),
+                    "status": status,
                     "quote": source[index - 1] if 1 <= index <= len(source) else "",
                 }
             )

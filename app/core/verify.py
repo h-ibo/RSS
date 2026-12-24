@@ -42,6 +42,11 @@ def _facts(text: str) -> set[str]:
     return found
 
 
+def _known(text: str) -> set[str]:
+    words = re.findall(r"\w+", text.lower())
+    return _facts(text) | {_WORDS[w] for w in words if w in _WORDS}
+
+
 def check(sentence: str, index: int, source: list[str]) -> str:
     """`index` is the 1-based number of the source sentence that the model named."""
     if not 1 <= index <= len(source):
@@ -49,6 +54,14 @@ def check(sentence: str, index: int, source: list[str]) -> str:
     facts = _facts(sentence)
     if not facts:
         return LOCATED
-    nearby = " ".join(source[max(0, index - 2) : index + 1])
-    known = _facts(nearby) | {_WORDS[w] for w in re.findall(r"\w+", nearby.lower()) if w in _WORDS}
-    return VERIFIED if facts <= known else MISSING
+    return VERIFIED if facts <= _known(" ".join(source[max(0, index - 2) : index + 1])) else MISSING
+
+
+def locate(sentence: str, index: int, source: list[str]) -> tuple[int, str]:
+    """Like check(), but if the model named the wrong sentence, find the one with the numbers."""
+    status = check(sentence, index, source)
+    if status == MISSING and (facts := _facts(sentence)):
+        for number, candidate in enumerate(source, start=1):
+            if facts <= _known(candidate):
+                return number, VERIFIED
+    return index, status
