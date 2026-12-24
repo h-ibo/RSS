@@ -16,7 +16,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked --no-dev --group packaging
       - run: uv run --no-sync pyinstaller --noconfirm packaging/app.spec
       - name: Self-test of the packaged app
@@ -38,7 +38,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - run: uv sync --locked --no-dev --group packaging
       - run: uv run --no-sync pyinstaller --noconfirm packaging/app.spec
       - name: Self-test of the packaged app
