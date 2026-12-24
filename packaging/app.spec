@@ -2,6 +2,7 @@
 # One folder, not one file: a one-file build unpacks itself at every start, which is slower and
 # looks more suspicious to antivirus programs.
 import sys
+from importlib import metadata
 from pathlib import Path
 
 from PyInstaller.utils.hooks import collect_data_files
@@ -13,6 +14,15 @@ from app.config import APP_NAME, VERSION  # noqa: E402
 NAME = "HaberOzetleyici"
 ICON = str(ROOT / "packaging" / "icon.png")
 
+
+def licenses():
+    """The license texts of the installed packages, which have to travel with the app."""
+    for package in metadata.distributions():
+        for file in package.files or []:
+            if file.name.lower().startswith(("licen", "copying", "notice")):
+                yield str(file.locate()), f"licenses/{package.metadata['Name']}"
+
+
 analysis = Analysis(
     [str(ROOT / "app" / "main.py")],
     pathex=[str(ROOT)],
@@ -21,6 +31,7 @@ analysis = Analysis(
         (str(ROOT / "prompts"), "prompts"),
         (str(ROOT / "app" / "web"), "app/web"),
         (str(ROOT / "LICENSE"), "."),
+        *licenses(),
         *collect_data_files("trafilatura"),
     ],
     excludes=["tkinter", "PIL", "numpy", "matplotlib", "IPython", "pytest", "PyQt5", "PyQt6"],

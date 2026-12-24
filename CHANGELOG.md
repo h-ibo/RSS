@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org/).
 
-## Unreleased
+## 0.1.0 (2026-12-24)
 
 - First working version: sources, topics, keyword filter, local summaries with Ollama, sentence
   check against the source, Today / Stream / Read later / Filtered out, in English.

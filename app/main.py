@@ -28,6 +28,9 @@ class Server(uvicorn.Server):
         """The window, not the server thread, decides when the app ends."""
 
 
+log = logging.getLogger(__name__)
+
+
 def set_up_log() -> None:
     """The packaged app has no terminal, so it writes to a file in the data folder."""
     if getattr(sys, "frozen", False):
@@ -111,7 +114,10 @@ def main() -> None:
         else:
             import webview
 
-            webview.create_window(APP_NAME, url, width=1200, height=780, min_size=(760, 520))
+            window = webview.create_window(
+                APP_NAME, url, width=1200, height=780, min_size=(760, 520)
+            )
+            window.events.loaded += lambda: log.info("Window loaded")  # CI looks for this line
             webview.start()
     except KeyboardInterrupt:
         pass

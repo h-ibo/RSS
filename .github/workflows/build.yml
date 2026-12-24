@@ -21,6 +21,16 @@ jobs:
       - run: uv run --no-sync pyinstaller --noconfirm packaging/app.spec
       - name: Self-test of the packaged app
         run: '"dist/Haber Özetleyici.app/Contents/MacOS/HaberOzetleyici" --self-test'
+      - name: The window opens
+        env:
+          HABER_DATA_DIR: ${{ runner.temp }}/window
+          APP: dist/Haber Özetleyici.app/Contents/MacOS/HaberOzetleyici
+        run: &window |
+          "$APP" & pid=$!
+          for _ in $(seq 60); do grep -q "Window loaded" "$HABER_DATA_DIR/haber.log" 2>/dev/null && break; sleep 1; done
+          cat "$HABER_DATA_DIR/haber.log"
+          kill -0 $pid && kill $pid
+          grep -q "Window loaded" "$HABER_DATA_DIR/haber.log"
       - run: |
           version=$(uv run --no-sync python -c "from app.config import VERSION; print(VERSION)")
           uv run --no-sync dmgbuild -s packaging/macos/dmg.py "Haber Özetleyici" "dist/HaberOzetleyici-$version-macos-arm64.dmg"
@@ -43,6 +53,11 @@ jobs:
       - run: uv run --no-sync pyinstaller --noconfirm packaging/app.spec
       - name: Self-test of the packaged app
         run: dist/HaberOzetleyici/HaberOzetleyici.exe --self-test
+      - name: The window opens
+        env:
+          HABER_DATA_DIR: ${{ runner.temp }}/window
+          APP: dist/HaberOzetleyici/HaberOzetleyici.exe
+        run: *window
       - name: Installer
         shell: pwsh
         run: |
