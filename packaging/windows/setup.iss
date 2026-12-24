@@ -25,7 +25,6 @@ SolidCompression=yes
 WizardStyle=modern
 
 [Languages]
-Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]

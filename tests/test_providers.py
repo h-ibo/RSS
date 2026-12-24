@@ -22,7 +22,7 @@ from tests.conftest import rss
 from tests.test_pipeline import FEED, LONG, all_of, run_service, setup
 
 ANSWER = json.dumps(
-    {"title": "Başlık", "summary": [{"text": "Bir cümle.", "source": 1}], "importance": 4}
+    {"title": "Headline", "summary": [{"text": "One sentence.", "source": 1}], "importance": 4}
 )
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
 
@@ -84,12 +84,12 @@ def claude(answer, status=200):
 
 
 def summarize(llm):
-    return asyncio.run(llm.short_summary(["One sentence."], "tr"))
+    return asyncio.run(llm.short_summary(["One sentence."]))
 
 
 def test_openai_request_and_answer():
     llm, seen = openai(openai_stream())
-    assert summarize(llm).title == "Başlık"
+    assert summarize(llm).title == "Headline"
     assert llm.tokens == 150
     assert seen[0].headers["authorization"] == "Bearer sk-test"
     body = json.loads(seen[0].content)
@@ -186,7 +186,7 @@ def test_missing_key_is_reported(service, web):
     web.pages[FEED] = rss({"title": "Chrome", "link": "https://n.test/1", "description": LONG})
     run_service(service)
     assert service.queue.problem == "key_missing"
-    assert service.progress()["text"] == "API anahtarı girilmemiş."
+    assert service.progress()["text"] == "No API key has been entered."
 
 
 def test_icon_from_page_then_favicon(service, web):
@@ -242,11 +242,11 @@ def test_summary_in_the_wrong_language_is_asked_again(ollama):
         summary = [{"text": text, "source": 1}]
         return json.dumps({"title": "T", "summary": summary, "importance": 2})
 
-    english = "The company has fixed the bug and is ready to ship it."
-    ollama.answers = [answer(english), answer("Şirket açığı kapattı.")]
+    turkish = "Şirket bu açığı kapattı ve bütün kullanıcılar için bir güncelleme yayımladı."
+    ollama.answers = [answer(turkish), answer("The bug is fixed.")]
     llm = OllamaSummarizer("http://x", "llama3.1:8b", httpx.MockTransport(ollama))
-    result = asyncio.run(llm.short_summary([english], "tr"))
-    assert result.summary[0].text == "Şirket açığı kapattı."
-    assert "Türkçe değildi" in ollama.chats[1]["messages"][1]["content"]
-    ollama.answers = [answer(english)] * 2
-    assert asyncio.run(llm.short_summary([english], "tr")).summary[0].text == english
+    result = asyncio.run(llm.short_summary([turkish]))
+    assert result.summary[0].text == "The bug is fixed."
+    assert "not in English" in ollama.chats[1]["messages"][1]["content"]
+    ollama.answers = [answer(turkish)] * 2
+    assert asyncio.run(llm.short_summary([turkish])).summary[0].text == turkish

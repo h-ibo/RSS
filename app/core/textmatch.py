@@ -26,19 +26,16 @@ def find(keywords: list[str], simplified: str) -> str | None:
     return next((k for k in keywords if pattern(k).search(simplified)), None)
 
 
-# Everyday words that the other language does not have.
-_COMMON = {
-    "tr": frozenset("ve bir bu için ile olarak olan daha gibi göre çok sonra kadar ancak".split()),
-    "en": frozenset("the and of to is was with that from has have are which by been its".split()),
-}
+_COMMON = frozenset(
+    "a an and are as at be been by for from has have in is it its of on or that the this to was "
+    "were which will with".split()
+)
 
 
-def wrong_language(text: str, lang: str) -> bool:
-    """True if the text is clearly in the other of the two summary languages."""
+def is_english(text: str) -> bool:
+    """False if the text is clearly in another language. A few words cannot tell."""
     words = re.findall(r"\w+", text.lower())
-    counts = {name: sum(w in common for w in words) for name, common in _COMMON.items()}
-    other = "en" if lang == "tr" else "tr"
-    return counts[other] >= 3 and counts[other] > 2 * counts[lang]
+    return len(words) < 8 or sum(w in _COMMON for w in words) / len(words) >= 0.1
 
 
 def parse_keywords(raw: str) -> list[str]:

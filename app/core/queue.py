@@ -25,7 +25,6 @@ MAX_PARALLEL = 4
 class Job(NamedTuple):
     kind: str  # short, detailed
     article_id: int
-    lang: str
 
 
 def on_battery() -> bool:

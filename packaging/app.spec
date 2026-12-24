@@ -46,7 +46,7 @@ if sys.platform == "darwin":
         version=VERSION,
         info_plist={
             "CFBundleDisplayName": APP_NAME,
-            "CFBundleLocalizations": ["en", "tr"],
+            "CFBundleLocalizations": ["en"],
             "NSHighResolutionCapable": True,
             # The window shows the app's own server on 127.0.0.1.
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},

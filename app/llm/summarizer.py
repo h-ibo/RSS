@@ -8,21 +8,16 @@ from functools import cache
 from pydantic import ValidationError
 
 from app.config import PROMPTS_DIR
-from app.core.textmatch import wrong_language
+from app.core.textmatch import is_english
 from app.llm.schemas import ShortSummary
 
-# 8,192 tokens of context minus instructions and answer; Turkish runs near 2.5 characters a token.
+# 8,192 tokens of context minus instructions and answer.
+# Turkish sources run near 2.5 characters a token.
 MAX_INPUT_CHARS = 12_000
 
 
-REMINDER = {
-    "tr": "Başlığı ve özeti Türkçe yaz.",
-    "en": "Write the title and the summary in English.",
-}
-WRONG_LANGUAGE = {
-    "tr": "Önceki yanıtın Türkçe değildi. Bütün cümleleri Türkçeye çevirerek yeniden yaz.",
-    "en": "Your previous answer was not in English. Write every sentence again in English.",
-}
+REMINDER = "Write the title and the summary in English."
+NOT_ENGLISH = "Your previous answer was not in English. Write every sentence again in English."
 
 
 class LLMUnavailable(Exception):
@@ -41,8 +36,8 @@ class LLMBadOutput(Exception):
 
 
 @cache
-def prompt(lang: str, name: str) -> str:
-    return (PROMPTS_DIR / lang / f"{name}.txt").read_text(encoding="utf-8")
+def prompt(name: str) -> str:
+    return (PROMPTS_DIR / f"{name}.txt").read_text(encoding="utf-8")
 
 
 def as_data(text: str) -> str:
@@ -93,9 +88,9 @@ class Summarizer(ABC):
     def _chat(self, system: str, user: str, schema: dict | None = None) -> AsyncIterator[str]:
         """Stream the answer. With a schema the answer is JSON that follows it."""
 
-    async def short_summary(self, sentences: list[str], lang: str) -> ShortSummary:
-        system = prompt(lang, "short") + "\n" + json.dumps(self.schema)
-        user = as_data(number_sentences(sentences)) + "\n\n" + REMINDER[lang]
+    async def short_summary(self, sentences: list[str]) -> ShortSummary:
+        system = prompt("short") + "\n" + json.dumps(self.schema)
+        user = as_data(number_sentences(sentences)) + "\n\n" + REMINDER
         error: ValidationError | None = None
         result: ShortSummary | None = None
         for _ in range(2):
@@ -105,21 +100,21 @@ class Summarizer(ABC):
             except ValidationError as exc:
                 error = exc
                 continue
-            if not wrong_language(" ".join(s.text for s in result.summary), lang):
+            if is_english(" ".join(s.text for s in result.summary)):
                 return result
-            user += "\n" + WRONG_LANGUAGE[lang]  # small models often keep the article's language
+            user += "\n" + NOT_ENGLISH  # small models often keep the article's language
         if result:  # in the wrong language it is still a summary
             return result
         raise LLMBadOutput("short_summary") from error
 
-    async def detailed(self, text: str, lang: str) -> AsyncIterator[str]:
+    async def detailed(self, text: str) -> AsyncIterator[str]:
         chunks = split_text(text)
         while len(chunks) > 1:  # too long for one request: summarize parts, then join them
             notes = []
             for chunk in chunks:
-                parts = self._chat(prompt(lang, "notes"), as_data(chunk))
+                parts = self._chat(prompt("notes"), as_data(chunk))
                 notes.append("".join([p async for p in parts]))
             shorter = split_text("\n\n".join(notes))
             chunks = shorter if len(shorter) < len(chunks) else shorter[:1]
-        async for part in self._chat(prompt(lang, "detailed"), as_data(chunks[0])):
+        async for part in self._chat(prompt("detailed"), as_data(chunks[0])):
             yield part

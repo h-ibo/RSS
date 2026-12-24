@@ -26,7 +26,6 @@ from app.security.transport import FetchError, is_web_url
 
 router = APIRouter()
 Text = Annotated[str, Form()]
-Lang = Annotated[Literal["tr", "en"], Form()]
 DONE = 204
 
 
@@ -298,21 +297,13 @@ def delete_topic(topic_id: int, next: Text, service: Service = Depends(service_o
 # --- settings -------------------------------------------------------------------------------
 
 
-@router.post("/settings/language")
-def set_language(lang: Lang, next: Text, service: Service = Depends(service_of)):
-    """The choice on the welcome screen sets both languages."""
-    service.update_settings(ui_lang=lang, summary_lang=lang)
-    return _back(next)
-
-
 @router.post("/settings/general")
 def set_general(
-    ui_lang: Lang,
     theme: Annotated[Literal["system", "light", "dark"], Form()],
     keep_days: Annotated[int, Form(ge=1, le=3650)],
     service: Service = Depends(service_of),
 ):
-    service.update_settings(ui_lang=ui_lang, theme=theme, keep_days=keep_days)
+    service.update_settings(theme=theme, keep_days=keep_days)
     return _back("/settings/general")
 
 
@@ -325,7 +316,6 @@ def set_theme(
 
 @router.post("/settings/ai")
 def set_ai(
-    summary_lang: Lang,
     model: Text = "",
     ollama_url: Text = "",
     light_mode: Annotated[bool, Form()] = False,
@@ -334,7 +324,6 @@ def set_ai(
     service: Service = Depends(service_of),
 ):
     values: dict[str, object] = {
-        "summary_lang": summary_lang,
         "light_mode": light_mode,
         "translated_titles": translated_titles,
     }

@@ -1,7 +1,7 @@
 [project]
 name = "haber-ozetleyici"
 version = "0.1.0"
-description = "A local-first desktop RSS reader that filters by your topics and summarizes in Turkish or English."
+description = "A local-first desktop RSS reader that filters by your topics and summarizes in English."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

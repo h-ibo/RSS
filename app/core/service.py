@@ -25,7 +25,7 @@ from app.core.version import newer_version
 from app.db.models import Article, Summary
 from app.db.settings import LIGHT_MODEL, STANDARD_MODEL, load_settings, save_settings
 from app.db.writer import Database
-from app.i18n import t
+from app.i18n import LANG, t
 from app.llm.anthropic import AnthropicSummarizer
 from app.llm.ollama import OllamaSummarizer
 from app.llm.openai import GEMINI_URL, OPENAI_URL, OpenAISummarizer
@@ -152,21 +152,20 @@ class Service:
 
     def progress(self) -> dict:
         """The line in the top bar, and whether something is going on."""
-        lang = self.settings.ui_lang
         waiting = self.queue.remaining()
         parts = []
         if self.refreshing:
             done, total = self.refreshing
-            parts.append(t(lang, "progress.sources", done=done, total=total))
+            parts.append(t("progress.sources", done=done, total=total))
         if waiting:
-            parts.append(t(lang, "progress.waiting", n=waiting))
+            parts.append(t("progress.waiting", n=waiting))
             if self.queue.paused:
-                parts.append(t(lang, "progress.battery"))
+                parts.append(t("progress.battery"))
             elif average := self.queue.average():
                 minutes = math.ceil(average * waiting / 60)
-                parts.append(t(lang, "progress.minutes", n=minutes))
+                parts.append(t("progress.minutes", n=minutes))
         elif not self.refreshing and self.queue.problem:
-            parts.append(t(lang, f"error.{self.queue.problem}"))
+            parts.append(t(f"error.{self.queue.problem}"))
         return {
             "text": " · ".join(parts),
             "busy": bool(self.refreshing),
@@ -219,15 +218,14 @@ class Service:
                 return fresh, starred
 
         fresh, starred = await asyncio.to_thread(find)
-        lang = self.settings.summary_lang
         for article_id, published in fresh:
-            self.queue.submit(Job("short", article_id, lang), NEW, published)
+            self.queue.submit(Job("short", article_id), NEW, published)
         for article_id, published in starred:
-            self.queue.submit(Job("detailed", article_id, lang), STARRED, published)
+            self.queue.submit(Job("detailed", article_id), STARRED, published)
 
-    def request(self, kind: str, article: Article, priority: int = USER, lang: str = "") -> Job:
+    def request(self, kind: str, article: Article, priority: int = USER) -> Job:
         """Queue one job from a worker thread."""
-        job = Job(kind, article.id, lang or self.settings.summary_lang)
+        job = Job(kind, article.id)
         self.call(self.queue.submit, job, priority, article.published_at)
         return job
 
@@ -265,7 +263,7 @@ class Service:
                     select(Summary.id).where(
                         Summary.article_id == job.article_id,
                         Summary.kind == job.kind,
-                        Summary.lang == job.lang,
+                        Summary.lang == LANG,
                     )
                 ).first()
                 return session.get(Article, job.article_id), exists is not None
@@ -311,7 +309,7 @@ class Service:
         source = verify.split_sentences(text)
         llm = self.llm()
         try:
-            result = await llm.short_summary(source, job.lang)
+            result = await llm.short_summary(source)
         finally:
             await asyncio.to_thread(self._count_tokens, llm.tokens)
         sentences = []
@@ -327,7 +325,7 @@ class Service:
         summary = Summary(
             article_id=job.article_id,
             kind="short",
-            lang=job.lang,
+            lang=LANG,
             title=" ".join(result.title.split())[:300],
             text=" ".join(s.text for s in result.summary),
             sentences=sentences,
@@ -340,7 +338,7 @@ class Service:
         written = ""
         last = 0.0
         try:
-            async for part in llm.detailed(text, job.lang):
+            async for part in llm.detailed(text):
                 written += part
                 self.partial[job] = written
                 if time.monotonic() - last > 0.15:
@@ -351,7 +349,7 @@ class Service:
         if not written.strip():
             raise LLMBadOutput("detailed")
         summary = Summary(
-            article_id=job.article_id, kind="detailed", lang=job.lang, text=written, model=llm.model
+            article_id=job.article_id, kind="detailed", lang=LANG, text=written, model=llm.model
         )
         await asyncio.to_thread(self._save_summary, summary)
 
@@ -417,12 +415,11 @@ class Service:
 
     async def speed_test(self) -> dict:
         """Summarize a sample and time it. The first run also loads the model."""
-        lang = self.settings.summary_lang
-        source = verify.split_sentences(t(lang, "test.sample"))
+        source = verify.split_sentences(t("test.sample"))
         started = time.monotonic()
         try:
             llm = self.llm()
-            result = await llm.short_summary(source, lang)
+            result = await llm.short_summary(source)
         except LLMUnavailable as exc:
             return {"error": exc.code}
         except LLMBadOutput:

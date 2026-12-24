@@ -7,15 +7,12 @@ from sqlmodel import select
 
 from app.db.models import Setting
 from app.db.writer import Database
-from app.i18n import system_lang
 
 STANDARD_MODEL = "llama3.1:8b"
 LIGHT_MODEL = "llama3.2:3b"
 
 
 class Settings(BaseModel):
-    ui_lang: str = "en"
-    summary_lang: str = "en"
     theme: str = "system"  # system, light, dark
     onboarded: bool = False
     provider: str = "ollama"  # or a key of API_PROVIDERS
@@ -34,8 +31,7 @@ class Settings(BaseModel):
 def load_settings(db: Database) -> Settings:
     with db.read() as session:
         stored = {row.key: json.loads(row.value) for row in session.exec(select(Setting))}
-    lang = system_lang()
-    return Settings(**({"ui_lang": lang, "summary_lang": lang} | stored))
+    return Settings(**stored)
 
 
 def save_settings(db: Database, **values: object) -> None:

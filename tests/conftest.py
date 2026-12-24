@@ -86,24 +86,19 @@ class FakeOllama:
             first = re.search(r"\[1\] (.*)", body["messages"][1]["content"])[1]
             text = json.dumps(
                 {
-                    "title": f"Özet: {first[:40]}",
+                    "title": f"Summary: {first[:40]}",
                     "summary": [{"text": first, "source": 1}],
                     "importance": 3,
                 }
             )
         else:
-            text = "## Ne oldu\nBir **olay** oldu."
+            text = "## What happened\nAn **event** happened."
         pieces = [text[i : i + 7] for i in range(0, len(text), 7)]
         return self._lines([{"message": {"content": p}} for p in pieces] + [{"done": True}])
 
     @staticmethod
     def _lines(items: list[dict]) -> httpx.Response:
         return httpx.Response(200, content="\n".join(json.dumps(i) for i in items).encode())
-
-
-@pytest.fixture(autouse=True)
-def turkish_system(monkeypatch):
-    monkeypatch.setattr("app.db.settings.system_lang", lambda: "tr")
 
 
 @pytest.fixture(autouse=True)

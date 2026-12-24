@@ -46,27 +46,27 @@ def ready(client, web):
     assert client.get("/").url.path == "/welcome/hello"
     client.post("/sources", data={"url": FEED, "next": "/welcome/sources"})
     client.post(
-        "/topics", data={"name": "Tarayıcı", "keywords": "Chrome", "next": "/welcome/topics"}
+        "/topics", data={"name": "Browsers", "keywords": "Chrome", "next": "/welcome/topics"}
     )
     client.post("/welcome/finish")
-    until(lambda: "Özet: Chrome has" in client.get("/").text)
+    until(lambda: "Summary: Chrome has" in client.get("/").text)
     return client
 
 
 def test_first_run_to_today(ready):
     page = ready.get("/").text
-    assert "Bugün 1 haber var." in page
-    assert "3 haber tarandı" in page and "1 haber elendi" in page
+    assert "1 story today." in page
+    assert "3 stories checked" in page and "1 filtered out" in page
     assert "Chrome old" not in page
     stream = ready.get("/stream").text
-    assert "Chrome old" in stream and "1 haber 48 saatten eski" in stream
+    assert "Chrome old" in stream and "older than 48 hours" in stream
 
 
 def test_reader_actions(ready, service, monkeypatch):
     opened = []
     monkeypatch.setattr("webbrowser.open", opened.append)
     reader = ready.post("/article/1/open").text
-    assert "Orijinal başlık" in reader and "Kaynaktaki yeri" in reader
+    assert "Original headline" in reader and "Place in the source" in reader
     assert "<b hx-get" not in reader
     assert "is-read" in ready.get("/article/1/row").text
     ready.post("/article/1/visit")
@@ -74,18 +74,18 @@ def test_reader_actions(ready, service, monkeypatch):
     assert opened == ["https://n.test/1", "https://n.test/1/comments"]
 
     ready.post("/article/1/star")
-    assert "Özet: Chrome has" in ready.get("/starred").text
-    until(lambda: "<h2>Ne oldu</h2>" in ready.get("/article/1/reader?tab=detail").text)
+    assert "Summary: Chrome has" in ready.get("/starred").text
+    until(lambda: "<h2>What happened</h2>" in ready.get("/article/1/reader?tab=detail").text)
 
     ready.post("/article/2/summarize")
-    until(lambda: "Özet:" in ready.get("/article/2/row").text)
+    until(lambda: "Summary:" in ready.get("/article/2/row").text)
     ready.post("/article/2/hide")
     assert ready.get("/article/2/row").text.strip() == ""
 
 
 def test_restore_filtered_item(ready, service):
     page = ready.get("/rejected").text
-    assert "Weather report" in page and "Hiçbir konuya uymadı" in page
+    assert "Weather report" in page and "Matched no topic" in page
     with service.db.read() as session:
         item = session.exec(select(SeenItem).where(SeenItem.rejected_title.is_not(None))).one()
     path = f"/rejected/{item.source_id}/{item.key.hex()}/restore"
@@ -95,16 +95,16 @@ def test_restore_filtered_item(ready, service):
     assert ready.post(path).status_code == 404
 
 
-def test_search_ignores_turkish_letters(ready):
-    assert "Özet: Chrome has" in ready.get("/search", params={"q": "OZET chrome"}).text
-    assert "uyan haber yok" in ready.get("/search", params={"q": "yok böyle"}).text
+def test_search_ignores_accents(ready):
+    assert "Summary: Chrome has" in ready.get("/search", params={"q": "SÜMMARY chrome"}).text
+    assert "No news matches" in ready.get("/search", params={"q": "nothing like it"}).text
 
 
 def test_source_errors_and_delete(ready, service):
     page = ready.post("/sources", data={"url": FEED, "next": "/settings/sources"})
-    assert "Bu kaynak zaten ekli." in page.text
+    assert "already been added" in page.text
     page = ready.post("/sources", data={"url": "file:///etc/passwd", "next": "//evil.test"})
-    assert page.url.path == "/settings/sources" and "geçerli değil" in page.text
+    assert page.url.path == "/settings/sources" and "not valid" in page.text
     ready.post("/sources/1/delete", data={"next": "/settings/sources"})
     with service.db.read() as session:
         for model in (Source, Article, SeenItem):
@@ -116,16 +116,14 @@ def test_topic_delete_hides_its_articles(ready):
     assert "Chrome old" not in ready.get("/stream").text
 
 
-def test_model_download_and_language(client, ollama, service):
+def test_model_download(client, ollama, service):
     ollama.models = []
     assert "llama3.2:3b" in client.get("/ai/status").text
     client.post("/ai/pull", data={"model": "llama3.2:3b"})
-    until(lambda: "Ollama çalışıyor ve llama3.2:3b hazır." in client.get("/ai/status").text)
-    assert "Deneme özeti 1 saniye sürdü" in client.post("/ai/test").text
+    until(lambda: "llama3.2:3b is ready." in client.get("/ai/status").text)
+    assert "The test summary took 1 second" in client.post("/ai/test").text
     ollama.running = False
-    assert "Ollama çalışmıyor" in client.get("/ai/status").text
-    page = client.post("/settings/language", data={"lang": "en", "next": "/welcome/hello"})
-    assert "Welcome to" in page.text and service.settings.summary_lang == "en"
+    assert "Ollama is not running" in client.get("/ai/status").text
 
 
 def test_every_settings_page_and_erase(ready, service):
@@ -135,36 +133,28 @@ def test_every_settings_page_and_erase(ready, service):
     assert not service.settings.onboarded
 
 
-def test_both_languages_have_every_text():
-    tr, en = (
-        json.loads((LOCALES_DIR / f"{lang}.json").read_text(encoding="utf-8"))
-        for lang in ("tr", "en")
-    )
-    assert tr.keys() == en.keys()
-    for key in tr:
-        assert set(re.findall(r"{(\w+)}", tr[key])) == set(re.findall(r"{(\w+)}", en[key])), key
+def test_every_text_exists():
+    texts = json.loads((LOCALES_DIR / "en.json").read_text(encoding="utf-8"))
     files = [*WEB_DIR.rglob("*.html"), *WEB_DIR.parent.rglob("*.py")]
     used = {
         key
         for file in files
-        for key in re.findall(
-            r"""\bt\((?:lang, )?["']([\w.]+[\w])["'][,)]""", file.read_text("utf-8")
-        )
+        for key in re.findall(r"""\bt\(["']([\w.]+[\w])["'][,)]""", file.read_text("utf-8"))
     }
-    assert used and used <= tr.keys(), used - tr.keys()
+    assert used and used <= texts.keys(), used - texts.keys()
 
 
 def test_provider_settings(ready, service, vault):
     page = ready.post("/ai/provider", data={"provider": "gemini", "next": "/settings/ai"}).text
-    assert "Google Gemini sunucularına gönderilir" in page and "gemini-3.8-flash" in page
+    assert "is sent to Google Gemini" in page and "gemini-3.8-flash" in page
     form = {"model": "gemini-x", "next": "/settings/ai"}
-    assert "API anahtarı girilmemiş." in ready.post("/ai/key", data=form).text
+    assert "No API key has been entered." in ready.post("/ai/key", data=form).text
     page = ready.post("/ai/key", data=form | {"key": "secret-key"}).text
     assert vault == {"gemini": "secret-key"}
     assert "secret-key" not in page and "gemini-x" in page
-    data = {"summary_lang": "en", "translated_titles": "true"}
+    data = {"translated_titles": "true"}
     assert ready.post("/settings/ai", data=data).status_code == 200
-    assert service.settings.summary_lang == "en" and service.settings.model == "llama3.1:8b"
+    assert service.settings.model == "llama3.1:8b"
     ready.post("/data/erase")
     assert vault == {}
 
@@ -172,8 +162,8 @@ def test_provider_settings(ready, service, vault):
 def test_new_version_notice(ready, service, monkeypatch):
     opened = []
     monkeypatch.setattr("webbrowser.open", opened.append)
-    assert "Yeni sürüm var" not in ready.get("/").text
+    assert "New version" not in ready.get("/").text
     service.update = "9.0.0"
-    assert "Yeni sürüm var: 9.0.0" in ready.get("/").text
+    assert "New version: 9.0.0" in ready.get("/").text
     ready.post("/update/visit")
     assert opened == ["https://github.com/h-ibo/RSS/releases/latest"]

@@ -7,11 +7,6 @@
   <span class="logo">{{ icon("rss") }}</span>
   <h1>{{ t("welcome.title") }}</h1>
   <p>{{ t("app.tagline") }}</p>
-  <form class="tabs" method="post" action="/settings/language">
-    <input type="hidden" name="next" value="{{ next }}">
-    <button name="lang" value="tr" aria-pressed="{{ 'true' if lang == 'tr' else 'false' }}">Türkçe</button>
-    <button name="lang" value="en" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">English</button>
-  </form>
   <a class="button primary" href="/welcome/ai">{{ t("welcome.start") }}</a>
   {% else %}
   <p class="fine">{{ t("welcome.step", n=number) }}</p>

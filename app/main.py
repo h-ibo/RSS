@@ -18,7 +18,6 @@ from app.api.server import create_app
 from app.config import APP_NAME, data_dir
 from app.core.service import Service
 from app.db.writer import Database
-from app.i18n import LANGS
 from app.llm.anthropic import AnthropicSummarizer
 from app.llm.summarizer import prompt
 from app.security.transport import safe_client
@@ -61,8 +60,7 @@ def self_test(url: str) -> None:
     text = trafilatura.extract("<html><body><article><p>" + "Test text. " * 40 + "</p></article>")
     if not text:
         raise SystemExit("article extraction does not work")
-    for lang in LANGS:
-        prompt(lang, "short")
+    prompt("short")
     AnthropicSummarizer("key", "model")._client()
     if sys.platform != "linux":
         import webview  # noqa: F401

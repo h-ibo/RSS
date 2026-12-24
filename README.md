@@ -1,9 +1,7 @@
 # Haber Özetleyici
 
-[Türkçe](README.tr.md)
-
 A desktop RSS reader for macOS and Windows. It shows only the stories that match your topics and
-summarizes them in Turkish or English with a model that runs on your own computer.
+summarizes them in English with a model that runs on your own computer.
 
 **Status: early development.** There is no release yet; run it from source. Test installers are
 attached to the runs of the [build workflow](https://github.com/h-ibo/RSS/actions/workflows/build.yml)
@@ -11,15 +9,15 @@ attached to the runs of the [build workflow](https://github.com/h-ibo/RSS/action
 
 ## What works
 
-- Add a site or feed address; the app finds the RSS feed
-- Topics with keywords and excluded words, matched without regard to Turkish letters or case
+- Add a site or feed address; the app finds the RSS feed. Sources can be in other languages; the
+  summaries are in English
+- Topics with keywords and excluded words, matched without regard to accents or case
 - **Today**: at most 7 stories, by importance. **Stream**, **Read later**, search
 - **Filtered out**: what the filter dropped in the last 7 days and why, with a way back
 - Short summaries and a detailed version, written locally by [Ollama](https://ollama.com/download)
 - Click a summary sentence to see the sentence it rests on. Numbers, versions and CVE ids that are
   not in the source are flagged
-- Turkish and English interface, light and dark theme, keyboard shortcuts
-
+- Light and dark theme, keyboard shortcuts
 - Instead of Ollama, your own Anthropic, OpenAI or Google Gemini API key, kept in the key store of
   the operating system
 

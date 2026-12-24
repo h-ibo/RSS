@@ -10,7 +10,7 @@ from app.config import now
 from app.core import fetcher
 from app.core.queue import NEW, STARRED, USER, Job, SummaryQueue
 from app.core.retention import clean
-from app.db.models import Article, SeenItem, Source, Summary, Topic
+from app.db.models import Article, SeenItem, Setting, Source, Summary, Topic
 from app.db.settings import load_settings
 from app.security.transport import FetchError
 from tests.conftest import rss
@@ -284,11 +284,11 @@ def test_detailed_text(service, web, ollama):
 
     def ask():
         article = all_of(service, Article)[0]
-        service.queue.submit(Job("detailed", article.id, "tr"), USER, article.published_at)
+        service.queue.submit(Job("detailed", article.id), USER, article.published_at)
 
     run_service(service, ask)
     detailed = next(s for s in all_of(service, Summary) if s.kind == "detailed")
-    assert detailed.text == "## Ne oldu\nBir **olay** oldu."
+    assert detailed.text == "## What happened\nAn **event** happened."
     assert "detail" in events and not service.partial
 
 
@@ -303,8 +303,8 @@ def test_queue_order_and_battery():
         queue = SummaryQueue(handler, lambda: None, lambda: unplugged)
         moment = now()
         for number, priority, hours in [(1, STARRED, 0), (2, NEW, 5), (3, NEW, 1), (4, USER, 90)]:
-            queue.submit(Job("short", number, "tr"), priority, moment - timedelta(hours=hours))
-        queue.submit(Job("short", 2, "tr"), USER, moment - timedelta(hours=5))  # raised
+            queue.submit(Job("short", number), priority, moment - timedelta(hours=hours))
+        queue.submit(Job("short", 2), USER, moment - timedelta(hours=5))  # raised
         task = asyncio.create_task(queue.run())
         await asyncio.sleep(0.05)
         assert done == [2, 4] and queue.paused
@@ -318,6 +318,8 @@ def test_queue_order_and_battery():
     assert done == [2, 4, 3, 1]
 
 
-def test_settings_default_to_the_system_language(db):
-    settings = load_settings(db)
-    assert (settings.ui_lang, settings.summary_lang) == ("tr", "tr")
+def test_settings_of_an_earlier_version_are_ignored(db):
+    with db.write() as session:
+        session.add(Setting(key="summary_lang", value='"tr"'))
+        session.add(Setting(key="keep_days", value="7"))
+    assert load_settings(db).keep_days == 7

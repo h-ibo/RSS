@@ -6,7 +6,6 @@
 {% macro checkbox(name, on) %}
 <label class="check"><input type="checkbox" name="{{ name }}" value="true"{% if on %} checked{% endif %}>{{ caller() }}</label>
 {% endmacro %}
-{% set languages = [("tr", "Türkçe"), ("en", "English")] %}
 {% block body_class %}backdrop{% endblock %}
 {% block body %}
 <div class="dialog">
@@ -22,7 +21,6 @@
     {% elif tab == "ai" %}
     {% include "partials/ai_box.html" %}
     <form class="stack" method="post" action="/settings/ai">
-      <label>{{ t("ai.summary_lang") }}{{ options("summary_lang", languages, settings.summary_lang) }}</label>
       {% if settings.provider == "ollama" %}
       <label>{{ t("ai.model") }}<input name="model" required value="{{ settings.model }}" spellcheck="false"></label>
       <label>{{ t("ai.url") }}<input name="ollama_url" required value="{{ settings.ollama_url }}" spellcheck="false"></label>
@@ -34,7 +32,6 @@
     </form>
     {% elif tab == "general" %}
     <form class="stack" method="post" action="/settings/general">
-      <label>{{ t("general.ui_lang") }}{{ options("ui_lang", languages, settings.ui_lang) }}</label>
       <label>{{ t("general.theme") }}{{ options("theme", [("system", t("general.theme_system")), ("light", t("general.theme_light")), ("dark", t("general.theme_dark"))], settings.theme) }}</label>
       <label>{{ t("general.keep_days") }}<input type="number" name="keep_days" min="1" max="3650" value="{{ settings.keep_days }}"><small>{{ t("general.keep_note") }}</small></label>
       <button class="button primary">{{ t("settings.save") }}</button>

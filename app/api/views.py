@@ -12,6 +12,7 @@ from app.core.service import Service
 from app.core.textmatch import simplify
 from app.core.verify import MISSING
 from app.db.models import Article, ArticleTopic, SeenItem, Source, Summary, Topic
+from app.i18n import LANG
 from app.security.sanitize import markdown_to_html
 
 COLORS = 6
@@ -84,7 +85,7 @@ def rows(service: Service, session: Session, articles: list[Article]) -> list[Ro
     for s in session.exec(
         select(Summary).where(col(Summary.article_id).in_(ids), Summary.kind == "short")
     ).all():
-        if s.article_id not in summaries or s.lang == settings.summary_lang:
+        if s.article_id not in summaries or s.lang == LANG:
             summaries[s.article_id] = s
 
     result = []
@@ -93,7 +94,7 @@ def rows(service: Service, session: Session, articles: list[Article]) -> list[Ro
         good = [s["text"] for s in summary.sentences if s["status"] != MISSING] if summary else []
         if summary:
             state = "done"
-        elif service.queue.has(Job("short", a.id, settings.summary_lang)):
+        elif service.queue.has(Job("short", a.id)):
             state = "waiting"
         else:
             state = "error" if a.summary_error else "none"
@@ -200,22 +201,21 @@ def one(service: Service, session: Session, article_id: int) -> Row | None:
 
 
 def reader(service: Service, session: Session, row: Row) -> Reader:
-    lang = service.settings.summary_lang
     detailed = {
         s.lang: s
         for s in session.exec(
             select(Summary).where(Summary.article_id == row.article.id, Summary.kind == "detailed")
         ).all()
     }
-    chosen = detailed.get(lang) or next(iter(detailed.values()), None)
-    job = Job("detailed", row.article.id, lang)
+    chosen = detailed.get(LANG) or next(iter(detailed.values()), None)
+    job = Job("detailed", row.article.id)
     return Reader(
         row=row,
         detailed=markdown_to_html(chosen.text) if chosen else None,
         detail_waiting=service.queue.has(job),
         detail_partial=service.partial.get(job, ""),
-        # The summary was made in another language than the one chosen now.
-        other_lang=bool(row.summary and row.summary.lang != lang),
+        # Earlier versions could also write summaries in Turkish.
+        other_lang=bool(row.summary and row.summary.lang != LANG),
     )
 
 

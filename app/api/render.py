@@ -1,7 +1,5 @@
 """Jinja2 setup and the values that every page needs."""
 
-from functools import partial
-
 from fastapi import Request
 from fastapi.responses import HTMLResponse
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
@@ -9,7 +7,7 @@ from jinja2 import Environment, FileSystemLoader, StrictUndefined
 from app.api import views
 from app.config import APP_NAME, VERSION, WEB_DIR
 from app.core.service import Service
-from app.i18n import LANGS, t
+from app.i18n import LANG, t
 from app.llm.providers import API_PROVIDERS
 
 env = Environment(
@@ -29,9 +27,8 @@ def service_of(request: Request) -> Service:
 def render(service: Service, template: str, **values: object) -> HTMLResponse:
     settings = service.settings
     html = env.get_template(template).render(
-        t=partial(t, settings.ui_lang),
-        lang=settings.ui_lang,
-        langs=LANGS,
+        t=t,
+        lang=LANG,
         settings=settings,
         app_name=APP_NAME,
         version=VERSION,
