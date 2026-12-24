@@ -396,6 +396,13 @@ async def pull(model: Text, service: Service = Depends(service_of)):
     )
 
 
+@router.post("/ai/model")
+async def use_model(model: Text, service: Service = Depends(service_of)):
+    """Switch to a model that Ollama already has."""
+    await asyncio.to_thread(service.update_settings, model=model.strip())
+    return render(service, "partials/ai_status.html", ai=await service.model_status(), error="")
+
+
 @router.post("/ai/test")
 async def test_model(service: Service = Depends(service_of)):
     return render(service, "partials/ai_test.html", result=await service.speed_test())

@@ -126,6 +126,13 @@ def test_model_download(client, ollama, service):
     assert "Ollama is not running" in client.get("/ai/status").text
 
 
+def test_model_that_is_already_installed(client, ollama, service):
+    ollama.models = ["qwen2.5:3b"]
+    assert "already on this computer" in client.get("/ai/status").text
+    page = client.post("/ai/model", data={"model": "qwen2.5:3b"}).text
+    assert "qwen2.5:3b is ready" in page and service.settings.model == "qwen2.5:3b"
+
+
 def test_every_settings_page_and_erase(ready, service):
     for tab in ("sources", "topics", "ai", "general", "about"):
         assert ready.get(f"/settings/{tab}").status_code == 200

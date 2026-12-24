@@ -103,6 +103,8 @@
   "ai.recommended": "recommended for this computer",
   "ai.download": "Download ({size} GB)",
   "ai.downloading": "Downloading {model}",
+  "ai.on_computer": "already on this computer",
+  "ai.use": "Use it",
   "ai.low_memory": "This computer has {n} GB of memory; the standard model may fill it.",
   "ai.too_little": "This computer has {n} GB of memory; a local model is not practical here.",
   "ai.test": "Test the speed",

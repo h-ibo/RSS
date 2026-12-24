@@ -22,4 +22,11 @@
   <button class="button{% if key == ai.suggested %} primary{% endif %}">{{ t("ai.download", size=ai.sizes[model]) }}</button>
 </form>
 {% endfor %}
+{% for model in ai.names %}
+<form class="choice" hx-post="/ai/model" hx-target="#ai-status">
+  <input type="hidden" name="model" value="{{ model }}">
+  <div class="item-text"><strong>{{ model }}</strong><small>{{ t("ai.on_computer") }}</small></div>
+  <button class="button">{{ t("ai.use") }}</button>
+</form>
+{% endfor %}
 {% endif %}
