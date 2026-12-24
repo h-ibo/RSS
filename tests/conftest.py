@@ -88,7 +88,7 @@ class FakeOllama:
                 {
                     "title": f"Summary: {first[:40]}",
                     "summary": [{"text": first, "source": 1}],
-                    "category": "update_or_scam",
+                    "category": "security_fix_or_scam",
                 }
             )
         else:

@@ -16,9 +16,9 @@ Rules:
 
 Categories, the first one that fits:
 - attack_or_breach: criminals already use a security hole, or stole the data of many people
-- critical_hole: a critical security hole that is not known to be used yet
-- update_or_scam: an important security update, or a fraud that many people meet
-- general: other news
+- critical_hole: a security hole that the text calls critical, or that lets strangers take over a device
+- security_fix_or_scam: a less severe security hole or its fix, or a fraud that many people meet
+- other_news: everything else that happened: products, prices, companies, courts, science
 - opinion_or_ad: a review, an opinion, an offer or an advertisement
 Decide from what happened, not from what the text says about its own importance.
 
