@@ -4,6 +4,7 @@ import asyncio
 import calendar
 import io
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
@@ -23,6 +24,7 @@ from app.security.sanitize import to_line, to_text
 from app.security.transport import Fetched, FetchError, fetch, is_web_url
 
 log = logging.getLogger(__name__)
+FEED_PATH = re.compile(r"/(feed|rss|atom)(\.xml)?/?$", re.IGNORECASE)
 ACCEPT = (
     "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5"
 )
@@ -99,9 +101,12 @@ class _FeedLinks(HTMLParser):
     def __init__(self) -> None:
         super().__init__()
         self.links: list[str] = []
+        self.anchors: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = dict(attrs)
+        if tag == "a" and a.get("href"):
+            self.anchors.append(a["href"])
         if (
             tag == "link"
             and "alternate" in (a.get("rel") or "").lower().split()
@@ -109,6 +114,26 @@ class _FeedLinks(HTMLParser):
             and a.get("href")
         ):
             self.links.append(a["href"])
+
+
+def feed_candidates(page: Fetched) -> list[str]:
+    """Addresses to try for a page that is not a feed, the most likely first."""
+    finder = _FeedLinks()
+    finder.feed(page.body.decode("utf-8", "replace"))
+    declared = [urljoin(page.url, link) for link in finder.links]
+    host = httpx.URL(page.url).host
+    linked = set()
+    for link in finder.anchors:
+        try:
+            url = httpx.URL(urljoin(page.url, link))
+        except (ValueError, httpx.InvalidURL):
+            continue
+        if url.host == host and FEED_PATH.search(url.path) and "comment" not in url.path:
+            linked.add(str(url))
+    # The shortest one is the feed of the whole site, longer ones belong to its sections.
+    usual = [urljoin(page.url, path) for path in ("/feed", "/rss", "/rss.xml")]
+    found = [*declared[:2], *sorted(linked, key=lambda u: (len(u), u))[:2], *usual]
+    return [u for u in dict.fromkeys(found) if is_web_url(u)]
 
 
 async def _parse(page: Fetched) -> Feed:
@@ -127,13 +152,15 @@ async def discover(client: httpx.AsyncClient, url: str) -> tuple[str, Feed]:
     page = await fetch(client, url, {"Accept": ACCEPT})
     try:
         return page.url, await _parse(page)
-    except FetchError:
-        finder = _FeedLinks()
-        finder.feed(page.body.decode("utf-8", "replace"))
-        if not finder.links:
-            raise
-    page = await fetch(client, urljoin(page.url, finder.links[0]), {"Accept": ACCEPT})
-    return page.url, await _parse(page)
+    except FetchError as exc:
+        not_feed = exc
+    for candidate in feed_candidates(page):
+        try:
+            found = await fetch(client, candidate, {"Accept": ACCEPT})
+            return found.url, await _parse(found)
+        except FetchError:
+            continue
+    raise not_feed
 
 
 def store(session: Session, source: Source, feed: Feed, topics: list[Topic]) -> list[Article]:

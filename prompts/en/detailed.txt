@@ -9,6 +9,7 @@ Use these Markdown headings in this order. Leave out a heading the text has noth
 
 Rules:
 - Use only what the text says; do not guess.
+- Leave out text on the page that is not part of the news item: advertisements, event or app promotions, and lists of other stories.
 - Keep version numbers and CVE ids exactly as they are.
 - Explain a technical term in a few words where it first appears.
 - Write short paragraphs. Do not write links. Do not add an introduction or a closing line.

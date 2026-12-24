@@ -8,6 +8,7 @@ Yaz:
 
 Kurallar:
 - Yalnızca metinde yazanları kullan. Metinde olmayan bilgi, sayı ya da isim ekleme.
+- Sayfadaki haberin parçası olmayan metinleri alma: reklamlar, etkinlik ve uygulama tanıtımları, başka haberlerin listeleri.
 - Sürüm numaralarını, CVE numaralarını ve diğer sayıları metindeki gibi rakamla aynen yaz.
 - Ürün ve şirket adlarını çevirme.
 - Haber hangi dilde olursa olsun Türkçe yaz.

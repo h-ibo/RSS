@@ -9,6 +9,7 @@ Markdown ile şu başlıkları bu sırayla kullan. Metinde bilgisi olmayan başl
 
 Kurallar:
 - Yalnızca metinde yazanları kullan; tahmin ekleme.
+- Sayfadaki haberin parçası olmayan metinleri alma: reklamlar, etkinlik ve uygulama tanıtımları, başka haberlerin listeleri.
 - Sürüm ve CVE numaralarını aynen koru.
 - Teknik bir terimi ilk geçtiği yerde birkaç kelimeyle açıkla.
 - Kısa paragraflar yaz. Link yazma. Giriş ya da kapanış cümlesi ekleme.

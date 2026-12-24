@@ -3,6 +3,7 @@ import json
 from datetime import timedelta
 
 import httpx
+import pytest
 from sqlmodel import select
 
 from app.config import now
@@ -11,6 +12,7 @@ from app.core.queue import NEW, STARRED, USER, Job, SummaryQueue
 from app.core.retention import clean
 from app.db.models import Article, SeenItem, Source, Summary, Topic
 from app.db.settings import load_settings
+from app.security.transport import FetchError
 from tests.conftest import rss
 
 FEED = "https://news.test/feed"
@@ -153,6 +155,26 @@ def test_feed_is_found_from_a_page(service, web):
     web.pages["https://site.test/rss"] = rss(title="Site")
     url, feed = asyncio.run(fetcher.discover(service.client, "site.test"))
     assert (url, feed.title) == ("https://site.test/rss", "Site")
+
+
+def test_feed_is_found_from_an_ordinary_link(service, web):
+    web.pages["https://site.test"] = (
+        b"<html><a href='http://[bad'>x</a><a href='/ai/feed/'>AI</a><a href='/feed/'>RSS</a>"
+        b"<a href='https://other.test/rss'>other</a><a href='/comments/feed/'>c</a></html>"
+    )
+    web.pages["https://site.test/feed/"] = rss(title="Whole site")
+    web.pages["https://site.test/ai/feed/"] = rss(title="Section")
+    url, feed = asyncio.run(fetcher.discover(service.client, "site.test"))
+    assert (url, feed.title) == ("https://site.test/feed/", "Whole site")
+
+
+def test_feed_is_found_at_the_usual_address(service, web):
+    web.pages["https://site.test"] = b"<html><p>Nothing here</p></html>"
+    web.pages["https://site.test/rss"] = rss(title="Site")
+    assert asyncio.run(fetcher.discover(service.client, "site.test"))[0] == "https://site.test/rss"
+    del web.pages["https://site.test/rss"]
+    with pytest.raises(FetchError, match="not_feed"):
+        asyncio.run(fetcher.discover(service.client, "site.test"))
 
 
 def test_retention(service):

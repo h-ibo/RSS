@@ -8,6 +8,7 @@ Write:
 
 Rules:
 - Use only what the text says. Do not add facts, numbers or names that are not in it.
+- Leave out text on the page that is not part of the news item: advertisements, event or app promotions, and lists of other stories.
 - Copy version numbers, CVE ids and other figures exactly, in digits.
 - Do not translate product or company names.
 - Write in English whatever the language of the item is.

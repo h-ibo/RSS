@@ -8,7 +8,7 @@ from urllib.parse import urljoin
 import httpx
 from sqlmodel import or_, select
 
-from app.config import now
+from app.config import FETCH_CONCURRENCY, now
 from app.db.models import Source
 from app.db.writer import Database
 from app.security.transport import FetchError, fetch
@@ -77,9 +77,12 @@ async def update_icons(client: httpx.AsyncClient, db: Database) -> bool:
                 if found:
                     source.icon, source.icon_type = found
 
-    any_found = False
-    for source_id, site in await asyncio.to_thread(missing):
-        found = await find_icon(client, site)
+    limit = asyncio.Semaphore(FETCH_CONCURRENCY)
+
+    async def one(source_id: int, site: str) -> bool:
+        async with limit:
+            found = await find_icon(client, site)
         await asyncio.to_thread(save, source_id, found)
-        any_found = any_found or found is not None
-    return any_found
+        return found is not None
+
+    return any(await asyncio.gather(*(one(*row) for row in await asyncio.to_thread(missing))))
