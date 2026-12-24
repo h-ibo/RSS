@@ -1,0 +1,10 @@
+{% if result.error is defined %}
+<p class="error">{{ t("error." ~ result.error) }}</p>
+{% else %}
+<p><strong>{{ t("ai.test_result", n=result.seconds) }}</strong></p>
+<blockquote hx-disable>{{ result.text }}</blockquote>
+{% if result.slow %}
+<p class="warn">{{ t("ai.test_slow") }}</p>
+{% if not settings.light_mode %}<button class="button" hx-post="/ai/light" hx-swap="none" data-action="disable">{{ t("ai.use_light") }}</button>{% endif %}
+{% endif %}
+{% endif %}

@@ -1,0 +1,32 @@
+{% macro fields(topic) %}
+<label>{{ t("topics.name") }}<input name="name" required value="{{ topic.name if topic else '' }}" placeholder="{{ t('topics.name_example') }}"></label>
+<label>{{ t("topics.keywords") }}<input name="keywords" required value="{{ topic.keywords|join(', ') if topic else '' }}" placeholder="{{ t('topics.keywords_example') }}"></label>
+<label>{{ t("topics.excluded") }}<input name="excluded" value="{{ topic.excluded|join(', ') if topic else '' }}"></label>
+{% endmacro %}
+<form class="stack" method="post" action="/topics">
+  <input type="hidden" name="next" value="{{ next }}">
+  {{ fields(none) }}
+  <p class="fine">{{ t("topics.help") }}</p>
+  <button class="button primary">{{ t("topics.add") }}</button>
+</form>
+{% if topics %}
+<ul class="items" hx-disable>
+  {% for topic in topics %}
+  <li>
+    <div class="item"><i class="dot c{{ topic.color % 6 }}"></i>
+      <div class="item-text"><strong>{{ topic.name }}</strong><small>{{ topic.keywords|join(", ") }}</small></div></div>
+    <details class="edit"><summary>{{ t("settings.edit") }}</summary>
+      <form class="stack" method="post" action="/topics/{{ topic.id }}">
+        <input type="hidden" name="next" value="{{ next }}">
+        {{ fields(topic) }}
+        <button class="button">{{ t("settings.save") }}</button>
+      </form>
+      <form method="post" action="/topics/{{ topic.id }}/delete">
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="button danger">{{ t("settings.delete") }}</button>
+      </form>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("topics.empty") }}</p>{% endif %}

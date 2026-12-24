@@ -1,0 +1,25 @@
+{% if error %}<p class="error">{{ t("error." ~ error) }}</p>{% endif %}
+{% if ai.pull and not ai.pull.error %}
+<p>{{ t("ai.downloading", model=ai.pull.model) }} <span id="pull-text"></span></p>
+<progress id="pull" max="{{ ai.pull.total or 1 }}" value="{{ ai.pull.done }}"></progress>
+{% elif not ai.running %}
+<p>{{ t("ai.no_ollama") }}</p>
+<p class="muted">{{ t("ai.without") }}</p>
+<button class="button" hx-get="/ai/status" hx-target="#ai-status">{{ t("ai.retry") }}</button>
+{% elif ai.installed %}
+<p class="ok">{{ t("ai.ready", model=settings.model) }}</p>
+<button class="button" hx-post="/ai/test" hx-target="#ai-test" data-busy="{{ t('ai.testing') }}">{{ t("ai.test") }}</button>
+<div id="ai-test"></div>
+{% else %}
+{% if ai.pull and ai.pull.error %}<p class="error">{{ t("error." ~ ai.pull.error) }}</p>{% endif %}
+<p>{{ t("ai.no_model", model=settings.model) }}</p>
+{% if ai.too_little_memory %}<p class="warn">{{ t("ai.too_little", n=ai.memory) }}</p>
+{% elif ai.low_memory %}<p class="warn">{{ t("ai.low_memory", n=ai.memory) }}</p>{% endif %}
+{% for key, model in [("standard", ai.standard), ("light", ai.light)] %}
+<form class="choice" hx-post="/ai/pull" hx-target="#ai-status">
+  <input type="hidden" name="model" value="{{ model }}">
+  <div class="item-text"><strong>{{ t("ai." ~ key) }}</strong><small>{{ model }}{% if key == ai.suggested %} · {{ t("ai.recommended") }}{% endif %}</small></div>
+  <button class="button{% if key == ai.suggested %} primary{% endif %}">{{ t("ai.download", size=ai.sizes[model]) }}</button>
+</form>
+{% endfor %}
+{% endif %}

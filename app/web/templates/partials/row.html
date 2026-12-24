@@ -1,0 +1,17 @@
+{% from "icons.html" import icon %}
+{% set a = row.article %}
+<article class="row{% if a.status == 'read' %} is-read{% endif %}" id="row-{{ a.id }}" data-id="{{ a.id }}" data-waiting="{{ row.state == 'waiting' }}">
+  <p class="meta">{% if row.color is not none %}<i class="dot c{{ row.color }}"></i>{% endif %}<strong hx-disable>{{ row.source.name }}</strong>
+    <time datetime="{{ a.published_at|iso }}"></time></p>
+  <h3><button class="headline" hx-post="/article/{{ a.id }}/open" hx-target="#reader"><span hx-disable>{{ row.title }}</span></button></h3>
+  {% if row.state == "waiting" %}
+  <p class="muted">{{ t("row.waiting") }}</p>
+  {% elif row.state == "done" and row.text %}
+  <p class="excerpt" hx-disable>{{ row.text }}</p>
+  {% else %}
+  {% if row.text %}<p class="excerpt muted" hx-disable>{{ row.text }}</p>{% endif %}
+  {% if row.state == "error" %}<p class="muted">{{ t("error." ~ a.summary_error) }}</p>{% endif %}
+  <button class="button small" hx-post="/article/{{ a.id }}/summarize" hx-swap="none">{{ t("row.summarize") }}</button>
+  {% endif %}
+  <button class="icon-button star" hx-post="/article/{{ a.id }}/star" hx-swap="none" aria-pressed="{{ 'true' if a.starred else 'false' }}" aria-label="{{ t('row.star') }}" title="{{ t('row.star') }} (S)">{{ icon("starred") }}</button>
+</article>

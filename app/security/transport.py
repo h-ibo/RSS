@@ -1,0 +1,199 @@
+"""HTTP client for untrusted addresses (feeds and articles).
+
+The address check sits in the network backend, at the point where the TCP connection is made.
+The name is resolved once, every answer must be a public address, and the connection goes to the
+very address that was checked, so a DNS answer cannot change in between (DNS rebinding). The URL
+keeps its host name, so TLS certificates are verified as usual.
+"""
+
+import asyncio
+import ipaddress
+import socket
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from dataclasses import dataclass
+
+import httpcore
+import httpx
+
+from app.config import FETCH_TIMEOUT, MAX_BYTES, MAX_REDIRECTS
+
+USER_AGENT = "HaberOzetleyici/0.1 (RSS reader)"
+Resolver = Callable[[str, int], Awaitable[list[str]]]
+
+
+class FetchError(Exception):
+    """`code` is a stable name that the interface translates (error.<code>)."""
+
+    def __init__(self, code: str, detail: str = "") -> None:
+        super().__init__(f"{code}: {detail}" if detail else code)
+        self.code = code
+
+
+class BlockedAddress(httpcore.ConnectError):
+    pass
+
+
+def is_public(address: str) -> bool:
+    ip = ipaddress.ip_address(address.split("%")[0])
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped:
+            ip = ip.ipv4_mapped
+        elif ip.sixtofour or ip.teredo or ip in ipaddress.ip_network("64:ff9b::/96"):
+            return False  # tunnels that can carry a private IPv4 address
+    return ip.is_global and not ip.is_multicast
+
+
+async def resolve(host: str, port: int) -> list[str]:
+    loop = asyncio.get_running_loop()
+    infos = await loop.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    return list(dict.fromkeys(info[4][0] for info in infos))
+
+
+class GuardedBackend(httpcore.AsyncNetworkBackend):
+    def __init__(
+        self, resolver: Resolver = resolve, inner: httpcore.AsyncNetworkBackend | None = None
+    ) -> None:
+        self._resolve = resolver
+        self._inner = inner or httpcore.AnyIOBackend()
+
+    async def connect_tcp(
+        self,
+        host: str,
+        port: int,
+        timeout: float | None = None,  # noqa: ASYNC109 - httpcore's signature
+        local_address: str | None = None,
+        socket_options: Iterable[httpcore.SOCKET_OPTION] | None = None,
+    ) -> httpcore.AsyncNetworkStream:
+        try:
+            addresses = await self._resolve(host, port)
+        except OSError as exc:
+            raise httpcore.ConnectError(str(exc)) from exc
+        if not addresses or not all(is_public(a) for a in addresses):
+            raise BlockedAddress(host)
+        error: Exception | None = None
+        for address in addresses:
+            try:
+                return await self._inner.connect_tcp(
+                    address, port, timeout, local_address, socket_options
+                )
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                error = exc
+        raise error or httpcore.ConnectError(host)
+
+    async def connect_unix_socket(self, *args: object, **kwargs: object):
+        raise BlockedAddress("unix socket")
+
+    async def sleep(self, seconds: float) -> None:
+        await self._inner.sleep(seconds)
+
+
+class _Stream(httpx.AsyncByteStream):
+    def __init__(self, response: httpcore.Response) -> None:
+        self._response = response
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        async for part in self._response.aiter_stream():
+            yield part
+
+    async def aclose(self) -> None:
+        await self._response.aclose()
+
+
+class SafeTransport(httpx.AsyncBaseTransport):
+    def __init__(self, backend: httpcore.AsyncNetworkBackend | None = None) -> None:
+        self._pool = httpcore.AsyncConnectionPool(
+            ssl_context=httpx.create_ssl_context(trust_env=False),
+            max_connections=20,
+            network_backend=backend or GuardedBackend(),
+        )
+
+    async def handle_async_request(self, request: httpx.Request) -> httpx.Response:
+        url = request.url
+        response = await self._pool.handle_async_request(
+            httpcore.Request(
+                method=request.method,
+                url=httpcore.URL(
+                    scheme=url.raw_scheme, host=url.raw_host, port=url.port, target=url.raw_path
+                ),
+                headers=request.headers.raw,
+                content=request.stream,
+                extensions=request.extensions,
+            )
+        )
+        return httpx.Response(
+            status_code=response.status,
+            headers=response.headers,
+            stream=_Stream(response),
+            extensions=response.extensions,
+        )
+
+    async def aclose(self) -> None:
+        await self._pool.aclose()
+
+
+def safe_client(transport: httpx.AsyncBaseTransport | None = None) -> httpx.AsyncClient:
+    # trust_env=False: a proxy from the environment would bypass the address check.
+    return httpx.AsyncClient(
+        transport=transport or SafeTransport(),
+        timeout=FETCH_TIMEOUT,
+        follow_redirects=False,
+        trust_env=False,
+        headers={"User-Agent": USER_AGENT},
+    )
+
+
+@dataclass
+class Fetched:
+    status: int
+    url: str
+    headers: httpx.Headers
+    body: bytes
+
+
+def is_web_url(url: str) -> bool:
+    try:
+        parsed = httpx.URL(url)
+    except (httpx.InvalidURL, TypeError):
+        return False
+    return parsed.scheme in ("http", "https") and bool(parsed.host)
+
+
+async def fetch(
+    client: httpx.AsyncClient,
+    url: str,
+    headers: dict[str, str] | None = None,
+    max_bytes: int = MAX_BYTES,
+) -> Fetched:
+    """GET with size, time and redirect limits. Every redirect is checked again."""
+    try:
+        async with asyncio.timeout(FETCH_TIMEOUT):
+            for _ in range(MAX_REDIRECTS + 1):
+                if not is_web_url(url):
+                    raise FetchError("bad_url")
+                async with client.stream("GET", url, headers=headers) as response:
+                    if response.has_redirect_location:
+                        url = str(response.url.join(response.headers["location"]))
+                        continue
+                    if response.status_code == 304:
+                        return Fetched(304, url, response.headers, b"")
+                    if response.status_code >= 400:
+                        raise FetchError("http_status", str(response.status_code))
+                    body = bytearray()
+                    async for part in response.aiter_bytes():
+                        body += part
+                        if len(body) > max_bytes:
+                            raise FetchError("too_big")
+                    return Fetched(response.status_code, url, response.headers, bytes(body))
+            raise FetchError("redirects")
+    except BlockedAddress as exc:
+        raise FetchError("blocked_address") from exc
+    except (TimeoutError, httpx.TimeoutException, httpcore.TimeoutException) as exc:
+        raise FetchError("timeout") from exc
+    except (
+        httpx.HTTPError,
+        httpx.InvalidURL,
+        httpcore.NetworkError,
+        httpcore.ProtocolError,
+        OSError,
+    ) as exc:
+        raise FetchError("network", type(exc).__name__) from exc

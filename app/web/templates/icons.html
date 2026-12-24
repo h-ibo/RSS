@@ -1,0 +1,16 @@
+{% macro icon(name) %}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+{% if name == "today" %}<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/>
+{% elif name == "stream" %}<path d="M4 6h16M4 12h16M4 18h10"/>
+{% elif name == "starred" %}<path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>
+{% elif name == "rejected" %}<path d="M4 5h16l-6.2 7.4V19l-3.6-2v-4.6z"/>
+{% elif name == "settings" %}<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.5"/><circle cx="8" cy="16" r="2.5"/>
+{% elif name == "search" %}<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>
+{% elif name == "refresh" %}<path d="M20 11a8 8 0 0 0-14-4.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14 4.5l2-2.5M20 20v-5h-5"/>
+{% elif name == "moon" %}<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>
+{% elif name == "close" %}<path d="m6 6 12 12M18 6 6 18"/>
+{% elif name == "external" %}<path d="M14 4h6v6M20 4l-9 9M18 14v5H5V6h5"/>
+{% elif name == "rss" %}<path d="M5 11a8 8 0 0 1 8 8M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.4"/>
+{% endif %}
+</svg>
+{% endmacro %}

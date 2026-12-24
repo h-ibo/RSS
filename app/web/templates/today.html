@@ -1,0 +1,18 @@
+{% extends "layout.html" %}
+{% block list %}
+<header class="lede">
+  <p class="date"><time datetime="now" data-format="date"></time></p>
+  <h1>{{ t("today.title", n=rows|length) if rows else t("today.title_none") }}</h1>
+  <p class="lede-meta">
+    {% if rows %}<span>{{ t("today.meta", minutes=minutes) }}</span>{% endif %}
+
+    {% if scanned %}{{ t("today.scanned", scanned=scanned) }} <a href="/rejected">{{ t("today.rejected", rejected=rejected) }}</a>.{% endif %}
+  </p>
+</header>
+{% for row in rows %}{% include "partials/row.html" %}{% endfor %}
+{% if rows %}
+<p class="end"><strong>{{ t("today.end") }}</strong> <a href="/stream">{{ t("today.end_more") }}</a></p>
+{% else %}
+<p class="empty">{{ t("today.empty") }}</p>
+{% endif %}
+{% endblock %}

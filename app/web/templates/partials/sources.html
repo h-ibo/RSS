@@ -1,0 +1,33 @@
+<form class="add" method="post" action="/sources" data-busy="{{ t('sources.adding') }}">
+  <input type="hidden" name="next" value="{{ next }}">
+  <input name="url" required autocomplete="off" spellcheck="false" placeholder="{{ t('sources.placeholder') }}" aria-label="{{ t('sources.placeholder') }}">
+  <button class="button primary">{{ t("sources.add") }}</button>
+</form>
+{% if sources %}
+<ul class="items" hx-disable>
+  {% for s in sources %}
+  <li>
+    <div class="item">
+      <span class="badge c{{ s.id % 6 }}">{{ s.name[:1]|upper }}</span>
+      <div class="item-text"><strong>{{ s.name }}</strong><small>{{ s.feed_url }}</small></div>
+      {% if s.last_error %}<span class="warn">⚠ {{ t("error." ~ s.last_error) }}</span>
+      {% elif s.last_attempt %}<span class="ok">● <time datetime="{{ s.last_attempt|iso }}" data-format="time"></time></span>{% endif %}
+      <form method="post" action="/sources/{{ s.id }}/toggle">
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="switch" role="switch" aria-checked="{{ 'true' if s.enabled else 'false' }}" aria-label="{{ t('sources.toggle') }}: {{ s.name }}"></button>
+      </form>
+    </div>
+    <details class="edit"><summary>{{ t("settings.edit") }}</summary>
+      <form method="post" action="/sources/{{ s.id }}/rename" class="inline">
+        <input type="hidden" name="next" value="{{ next }}">
+        <input name="name" value="{{ s.name }}" required aria-label="{{ t('sources.name') }}"><button class="button">{{ t("settings.save") }}</button>
+      </form>
+      <form method="post" action="/sources/{{ s.id }}/delete" class="inline">
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="button danger">{{ t("settings.delete") }}</button><small>{{ t("sources.delete_note") }}</small>
+      </form>
+    </details>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="muted">{{ t("sources.empty") }}</p>{% endif %}

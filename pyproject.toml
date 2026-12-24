@@ -1,0 +1,45 @@
+[project]
+name = "haber-ozetleyici"
+version = "0.1.0.dev0"
+description = "A local-first desktop RSS reader that filters by your topics and summarizes in Turkish or English."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "feedparser",
+    "httpcore",
+    "httpx",
+    "jinja2",
+    "markdown-it-py",
+    "nh3",
+    "platformdirs",
+    "psutil",
+    "pydantic",
+    "python-multipart",
+    "pywebview; sys_platform != 'linux'",
+    "sqlmodel",
+    "trafilatura",
+    "uvicorn",
+]
+
+[dependency-groups]
+dev = ["pytest", "ruff"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+ignore = ["S101", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]

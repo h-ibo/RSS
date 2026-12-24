@@ -1,0 +1,19 @@
+{% extends "layout.html" %}
+{% block list %}
+<header class="lede small">
+  <h1 hx-disable>{% if view == "topic" %}{{ topic.name }}{% elif view == "search" %}{{ t("search.title", q=search) }}{% else %}{{ t("nav." ~ view) }}{% endif %}</h1>
+</header>
+{% if view == "stream" and old %}
+<p class="notice"><span>{{ t("list.old", n=old) }}</span>
+  <button class="link" hx-post="/summarize-old" hx-swap="none">{{ t("list.old_all") }}</button></p>
+{% endif %}
+{% for day, items in groups %}
+{% if day %}<h2 class="day"><time datetime="{{ day }}T12:00:00" data-format="day"></time></h2>{% endif %}
+{% for row in items %}{% include "partials/row.html" %}{% endfor %}
+{% else %}
+<p class="empty">{{ t("search.empty" if view == "search" else "list.empty_starred" if view == "starred" else "list.empty") }}</p>
+{% endfor %}
+{% if more %}
+<p class="end"><a href="?{% if search %}q={{ search|urlencode }}&amp;{% endif %}limit={{ limit + 200 }}">{{ t("list.more") }}</a></p>
+{% endif %}
+{% endblock %}

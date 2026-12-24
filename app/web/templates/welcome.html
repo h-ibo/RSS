@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% from "icons.html" import icon %}
+{% block body_class %}welcome{% endblock %}
+{% block body %}
+<main class="card{% if step == 'hello' %} hello{% endif %}">
+  {% if step == "hello" %}
+  <span class="logo">{{ icon("rss") }}</span>
+  <h1>{{ t("welcome.title") }}</h1>
+  <p>{{ t("app.tagline") }}</p>
+  <form class="tabs" method="post" action="/settings/language">
+    <input type="hidden" name="next" value="{{ next }}">
+    <button name="lang" value="tr" aria-pressed="{{ 'true' if lang == 'tr' else 'false' }}">Türkçe</button>
+    <button name="lang" value="en" aria-pressed="{{ 'true' if lang == 'en' else 'false' }}">English</button>
+  </form>
+  <a class="button primary" href="/welcome/ai">{{ t("welcome.start") }}</a>
+  {% else %}
+  <p class="fine">{{ t("welcome.step", n=number) }}</p>
+  <h1>{{ t("welcome." ~ step) }}</h1>
+  {% if error %}<p class="error" role="alert">{{ t("error." ~ error) }}</p>{% endif %}
+  {% if step == "ai" %}{% include "partials/ai_box.html" %}
+  {% elif step == "sources" %}{% include "partials/sources.html" %}
+  {% else %}{% include "partials/topics.html" %}{% endif %}
+  <footer class="card-foot">
+    <a class="button" href="/welcome/{{ steps[number - 1] }}">{{ t("welcome.back") }}</a>
+    {% if step == "topics" %}<form method="post" action="/welcome/finish"><button class="button primary">{{ t("welcome.finish") }}</button></form>
+    {% else %}<a class="button primary" href="/welcome/{{ steps[number + 1] }}">{{ t("welcome.next") }}</a>{% endif %}
+  </footer>
+  {% endif %}
+</main>
+{% endblock %}
