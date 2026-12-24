@@ -10,8 +10,8 @@ The tests need neither the internet nor Ollama.
 
 ## Installers and models
 
-- Version: change it in `pyproject.toml` and `app/config.py`, then push the tag `vX.Y.Z`. The build
-  workflow makes a draft release with both installers. Scan them on VirusTotal before publishing.
+- To release: change the version in `pyproject.toml` and `app/config.py`, update `CHANGELOG.md` and
+  `packaging/release-notes.md`, then run the build workflow on `main` with "publish" ticked.
 - To compare summary models: `uv run python -m tools.eval_model llama3.1:8b llama3.2:3b`.
 
 ## Rules the code relies on
