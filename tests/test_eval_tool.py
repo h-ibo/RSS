@@ -13,7 +13,7 @@ def test_eval_counts(ollama):
     good = {
         "title": "4.2m patients",
         "summary": [{"text": "9 people.", "source": 1}],
-        "importance": 5,
+        "category": "attack_or_breach",
     }
     ollama.answers = ["bad", "bad", json.dumps(good)]
     llm = OllamaSummarizer("http://x", "llama3.1:8b", httpx.MockTransport(ollama))

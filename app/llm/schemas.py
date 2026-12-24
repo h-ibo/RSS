@@ -1,4 +1,13 @@
+from typing import Literal, get_args
+
 from pydantic import BaseModel, Field
+
+# The model names a category and the code turns it into a number. Small models place news in a
+# category better than on a scale, and an article cannot ask for a number.
+Category = Literal[
+    "attack_or_breach", "critical_hole", "update_or_scam", "general", "opinion_or_ad"
+]
+CATEGORIES = get_args(Category)  # the most important first
 
 
 class Sentence(BaseModel):
@@ -9,7 +18,12 @@ class Sentence(BaseModel):
 class ShortSummary(BaseModel):
     title: str = Field(min_length=1)
     summary: list[Sentence] = Field(min_length=1, max_length=4)
-    importance: int = Field(ge=1, le=5)
+    category: Category
+
+    @property
+    def importance(self) -> int:
+        """From 5, the most important, to 1."""
+        return len(CATEGORIES) - CATEGORIES.index(self.category)
 
 
 # The same shape for the API providers. Their structured outputs refuse length and range limits,
@@ -27,8 +41,8 @@ API_SCHEMA = {
                 "additionalProperties": False,
             },
         },
-        "importance": {"type": "integer", "enum": [1, 2, 3, 4, 5]},
+        "category": {"type": "string", "enum": list(CATEGORIES)},
     },
-    "required": ["title", "summary", "importance"],
+    "required": ["title", "summary", "category"],
     "additionalProperties": False,
 }

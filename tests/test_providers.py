@@ -16,13 +16,18 @@ from app.db.writer import SCHEMA_VERSION, Database
 from app.llm.anthropic import AnthropicSummarizer
 from app.llm.ollama import OllamaSummarizer
 from app.llm.openai import OpenAISummarizer
+from app.llm.schemas import CATEGORIES, ShortSummary
 from app.llm.summarizer import LLMBadOutput, LLMUnavailable
 from app.security.keys import KeyStore
 from tests.conftest import rss
 from tests.test_pipeline import FEED, LONG, all_of, run_service, setup
 
 ANSWER = json.dumps(
-    {"title": "Headline", "summary": [{"text": "One sentence.", "source": 1}], "importance": 4}
+    {
+        "title": "Headline",
+        "summary": [{"text": "One sentence.", "source": 1}],
+        "category": "critical_hole",
+    }
 )
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
 
@@ -240,7 +245,7 @@ def test_database_from_the_first_version_is_upgraded(tmp_path):
 def test_summary_in_the_wrong_language_is_asked_again(ollama):
     def answer(text):
         summary = [{"text": text, "source": 1}]
-        return json.dumps({"title": "T", "summary": summary, "importance": 2})
+        return json.dumps({"title": "T", "summary": summary, "category": "general"})
 
     turkish = "Şirket bu açığı kapattı ve bütün kullanıcılar için bir güncelleme yayımladı."
     ollama.answers = [answer(turkish), answer("The bug is fixed.")]
@@ -250,3 +255,9 @@ def test_summary_in_the_wrong_language_is_asked_again(ollama):
     assert "not in English" in ollama.chats[1]["messages"][1]["content"]
     ollama.answers = [answer(turkish)] * 2
     assert asyncio.run(llm.short_summary([turkish])).summary[0].text == turkish
+
+
+def test_category_becomes_importance():
+    answer = json.loads(ANSWER)
+    found = [ShortSummary(**answer | {"category": name}).importance for name in CATEGORIES]
+    assert found == [5, 4, 3, 2, 1]

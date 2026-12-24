@@ -225,7 +225,7 @@ def test_summary_from_feed_text(service, web, ollama):
     assert "https://n.test/1" not in [str(r.url) for r in web.requests]
     chat = ollama.chats[0]
     assert chat["options"] == {"num_ctx": 8192, "temperature": 0}
-    assert chat["format"]["required"] == ["title", "summary", "importance"]
+    assert chat["format"]["required"] == ["title", "summary", "category"]
 
 
 def test_short_feed_text_downloads_the_page(service, web, ollama):
@@ -244,7 +244,7 @@ def test_short_feed_text_downloads_the_page(service, web, ollama):
 def test_invalid_answer_is_asked_again_once(service, web, ollama):
     setup(service, "Chrome")
     web.pages[FEED] = rss({"title": "Chrome", "link": "https://n.test/1", "description": LONG})
-    bad = json.dumps({"title": "x", "summary": [{"text": "x", "source": 1}], "importance": 9})
+    bad = json.dumps({"title": "x", "summary": [{"text": "x", "source": 1}], "category": "urgent"})
     ollama.answers = [bad]
     run_service(service)
     assert len(all_of(service, Summary)) == 1 and len(ollama.chats) == 2
