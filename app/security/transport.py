@@ -8,6 +8,7 @@ keeps its host name, so TLS certificates are verified as usual.
 
 import asyncio
 import ipaddress
+import re
 import socket
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
 from dataclasses import dataclass
@@ -158,6 +159,19 @@ def is_web_url(url: str) -> bool:
     return parsed.scheme in ("http", "https") and bool(parsed.host)
 
 
+BOT_CHECK = re.compile(
+    rb"<title>\s*(are we human|just a moment|attention required|are you a robot)", re.IGNORECASE
+)
+
+
+def is_bot_check(headers: httpx.Headers, body: bytes = b"") -> bool:
+    """True for a "prove that you are human" page that a site sent instead of its content."""
+    if headers.get("cf-mitigated") == "challenge":
+        return True
+    # These pages are short. The limit keeps out an article that has such a title.
+    return len(body) < 30_000 and bool(BOT_CHECK.search(body))
+
+
 async def fetch(
     client: httpx.AsyncClient,
     url: str,
@@ -176,6 +190,8 @@ async def fetch(
                         continue
                     if response.status_code == 304:
                         return Fetched(304, url, response.headers, b"")
+                    if is_bot_check(response.headers):
+                        raise FetchError("bot_check")
                     if response.status_code >= 400:
                         raise FetchError("http_status", str(response.status_code))
                     body = bytearray()
@@ -183,6 +199,8 @@ async def fetch(
                         body += part
                         if len(body) > max_bytes:
                             raise FetchError("too_big")
+                    if is_bot_check(response.headers, bytes(body)):
+                        raise FetchError("bot_check")
                     return Fetched(response.status_code, url, response.headers, bytes(body))
             raise FetchError("redirects")
     except BlockedAddress as exc:

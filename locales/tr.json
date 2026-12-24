@@ -154,6 +154,7 @@
   "error.http_status": "Site hata döndürdü",
   "error.too_big": "Dosya çok büyük",
   "error.redirects": "Çok fazla yönlendirme",
+  "error.bot_check": "Site otomatik erişimi engelliyor, insan doğrulaması istiyor",
   "error.not_feed": "Bu adreste RSS akışı bulunamadı",
   "error.not_html": "Sayfa okunamadı",
   "error.source_exists": "Bu kaynak zaten ekli.",

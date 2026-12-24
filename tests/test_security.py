@@ -102,6 +102,8 @@ def test_redirect_to_the_local_network_is_blocked():
         (httpx.Response(302, headers={"location": "/again"}), "redirects"),
         (httpx.Response(200, content=b"x" * 2000), "too_big"),
         (httpx.Response(500), "http_status"),
+        (httpx.Response(200, content=b"<html><title>Are we human?</title>"), "bot_check"),
+        (httpx.Response(403, headers={"cf-mitigated": "challenge"}), "bot_check"),
     ],
 )
 def test_fetch_limits(page, code):

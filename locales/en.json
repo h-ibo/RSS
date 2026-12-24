@@ -154,6 +154,7 @@
   "error.http_status": "The site returned an error",
   "error.too_big": "The file is too large",
   "error.redirects": "Too many redirects",
+  "error.bot_check": "The site blocks automatic access and asks for a human check",
   "error.not_feed": "No RSS feed was found at this address",
   "error.not_html": "The page could not be read",
   "error.source_exists": "This source has already been added.",
