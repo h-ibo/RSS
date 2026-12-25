@@ -7,11 +7,14 @@ keeps its host name, so TLS certificates are verified as usual.
 """
 
 import asyncio
+import hashlib
 import ipaddress
 import re
 import socket
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterable
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpcore
 import httpx
@@ -172,6 +175,24 @@ def is_bot_check(headers: httpx.Headers, body: bytes = b"") -> bool:
     return len(body) < 30_000 and bool(BOT_CHECK.search(body))
 
 
+@contextmanager
+def _fetch_errors() -> Iterator[None]:
+    try:
+        yield
+    except BlockedAddress as exc:
+        raise FetchError("blocked_address") from exc
+    except (TimeoutError, httpx.TimeoutException, httpcore.TimeoutException) as exc:
+        raise FetchError("timeout") from exc
+    except (
+        httpx.HTTPError,
+        httpx.InvalidURL,
+        httpcore.NetworkError,
+        httpcore.ProtocolError,
+        OSError,
+    ) as exc:
+        raise FetchError("network", type(exc).__name__) from exc
+
+
 async def fetch(
     client: httpx.AsyncClient,
     url: str,
@@ -179,7 +200,7 @@ async def fetch(
     max_bytes: int = MAX_BYTES,
 ) -> Fetched:
     """GET with size, time and redirect limits. Every redirect is checked again."""
-    try:
+    with _fetch_errors():
         async with asyncio.timeout(FETCH_TIMEOUT):
             for _ in range(MAX_REDIRECTS + 1):
                 if not is_web_url(url):
@@ -203,15 +224,30 @@ async def fetch(
                         raise FetchError("bot_check")
                     return Fetched(response.status_code, url, response.headers, bytes(body))
             raise FetchError("redirects")
-    except BlockedAddress as exc:
-        raise FetchError("blocked_address") from exc
-    except (TimeoutError, httpx.TimeoutException, httpcore.TimeoutException) as exc:
-        raise FetchError("timeout") from exc
-    except (
-        httpx.HTTPError,
-        httpx.InvalidURL,
-        httpcore.NetworkError,
-        httpcore.ProtocolError,
-        OSError,
-    ) as exc:
-        raise FetchError("network", type(exc).__name__) from exc
+
+
+async def download(
+    client: httpx.AsyncClient, url: str, file: Path, size: int, progress: Callable[[int], None]
+) -> str:
+    """Save a file of a known size, over HTTPS only. Returns its SHA-256 checksum."""
+    with _fetch_errors():
+        for _ in range(MAX_REDIRECTS + 1):
+            if not is_web_url(url) or httpx.URL(url).scheme != "https":
+                raise FetchError("bad_url")
+            async with client.stream("GET", url) as response:
+                if response.has_redirect_location:
+                    url = str(response.url.join(response.headers["location"]))
+                    continue
+                if response.status_code != 200:
+                    raise FetchError("http_status", str(response.status_code))
+                checksum, done = hashlib.sha256(), 0
+                with file.open("wb") as out:  # noqa: ASYNC230 - small writes to a local disk
+                    async for part in response.aiter_bytes():
+                        done += len(part)
+                        if done > size:
+                            raise FetchError("too_big")
+                        out.write(part)
+                        checksum.update(part)
+                        progress(done)
+                return checksum.hexdigest()
+        raise FetchError("redirects")

@@ -248,4 +248,9 @@ kbd, code { font: 13px ui-monospace, monospace; background: var(--side); border-
 
 .site-icon { width: 22px; height: 22px; border-radius: 5px; object-fit: contain; flex: none; }
 .site-icon.small { width: 16px; height: 16px; border-radius: 3px; }
-.update { padding: 4px 12px; color: var(--accent); font-size: 13px; text-decoration: underline; }
+.update { display: block; margin-bottom: 6px; padding: 8px 12px; border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); font-size: 14px; line-height: 1.35; text-decoration: none; }
+.update:hover { background: var(--selected); }
+.update small { display: block; }
+.unseen { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; background: var(--accent); }
+.notes ul { margin-top: 6px; padding-left: 20px; }
+.notes li + li { margin-top: 4px; }

@@ -31,6 +31,7 @@ analysis = Analysis(
         (str(ROOT / "prompts"), "prompts"),
         (str(ROOT / "app" / "web"), "app/web"),
         (str(ROOT / "LICENSE"), "."),
+        (str(ROOT / "CHANGELOG.md"), "."),
         *licenses(),
         *collect_data_files("trafilatura"),
     ],

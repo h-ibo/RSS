@@ -40,6 +40,20 @@ jobs:
           version=$(uv run --no-sync python -c "from app.config import VERSION; print(VERSION)")
           uv run --no-sync dmgbuild -s packaging/macos/dmg.py "Haber Özetleyici" "dist/HaberOzetleyici-$version-macos-arm64.dmg"
           ls -lh dist/*.dmg
+      - name: The app updates itself
+        env:
+          HABER_DATA_DIR: ${{ runner.temp }}/update
+        run: |
+          folder="$RUNNER_TEMP/apps"; mkdir "$folder"
+          ditto "dist/Haber Özetleyici.app" "$folder/Haber Özetleyici.app"
+          before=$(stat -f %i "$folder/Haber Özetleyici.app")
+          "$folder/Haber Özetleyici.app/Contents/MacOS/HaberOzetleyici" --install-update dist/*.dmg
+          for _ in $(seq 60); do grep -q "Window loaded" "$HABER_DATA_DIR/haber.log" 2>/dev/null && break; sleep 1; done
+          cat "$HABER_DATA_DIR/haber.log"; ls -lA "$folder"
+          grep -q "Window loaded" "$HABER_DATA_DIR/haber.log"
+          test "$before" != "$(stat -f %i "$folder/Haber Özetleyici.app")"
+          test "$(ls -A "$folder" | wc -l)" -eq 1
+          pkill -f "$folder"
       - uses: actions/upload-artifact@v4
         with:
           name: macos
@@ -76,6 +90,23 @@ jobs:
           & $iscc "/DVersion=$version" packaging\windows\setup.iss
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed" }
           Get-ChildItem dist\*.exe
+      - name: The app updates itself
+        env:
+          HABER_DATA_DIR: ${{ runner.temp }}/update
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = (Get-ChildItem dist\*-windows-x64.exe).FullName
+          $app = "$env:RUNNER_TEMP\installed\HaberOzetleyici.exe"
+          Start-Process $setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$env:RUNNER_TEMP\installed`"" -Wait
+          Remove-Item "$env:RUNNER_TEMP\installed\_internal\CHANGELOG.md"  # the update has to bring it back
+          Start-Process $app "--install-update `"$setup`""
+          $log = "$env:HABER_DATA_DIR\haber.log"
+          foreach ($i in 1..120) { if ((Test-Path $log) -and (Select-String "Window loaded" $log -Quiet)) { break }; Start-Sleep 1 }
+          Get-Content $log
+          if (-not (Select-String "Window loaded" $log -Quiet)) { throw "the app did not open again" }
+          if (-not (Test-Path "$env:RUNNER_TEMP\installed\_internal\CHANGELOG.md")) { throw "the files were not replaced" }
+          Get-Process HaberOzetleyici | Stop-Process
       - uses: actions/upload-artifact@v4
         with:
           name: windows

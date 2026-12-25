@@ -8,9 +8,9 @@ import pytest
 from keyring.errors import NoKeyringError
 from sqlmodel import select
 
-from app.config import REPOSITORY, ROOT, VERSION
+from app.config import ROOT, VERSION
 from app.core.icons import find_icon, image_type
-from app.core.version import RELEASES_API, newer_version
+from app.core.version import own_changelog
 from app.db.models import Source, Summary
 from app.db.writer import SCHEMA_VERSION, Database
 from app.llm.anthropic import AnthropicSummarizer
@@ -203,22 +203,9 @@ def test_icon_from_page_then_favicon(service, web):
     assert image_type(b"<html>") is None
 
 
-@pytest.mark.parametrize(
-    ("tag", "expected"),
-    [("v0.2.0", "0.2.0"), ("v0.10.0", "0.10.0"), ("v0.1.0", None), ("nightly", None)],
-)
-def test_newer_version(service, web, tag, expected):
-    web.pages[RELEASES_API] = json.dumps({"tag_name": tag}).encode()
-    assert asyncio.run(newer_version(service.client, "0.1.0")) == expected
-
-
-def test_no_release_yet(service):
-    assert asyncio.run(newer_version(service.client)) is None
-    assert REPOSITORY.count("/") == 1
-
-
 def test_version_is_the_same_everywhere():
     assert f'version = "{VERSION}"' in (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert own_changelog()[0].version == VERSION and own_changelog()[0].items
 
 
 def test_database_from_the_first_version_is_upgraded(tmp_path):

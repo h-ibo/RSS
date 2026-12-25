@@ -1,7 +1,7 @@
 {% if error %}<p class="error">{{ t("error." ~ error) }}</p>{% endif %}
 {% if ai.pull and not ai.pull.error %}
 <p>{{ t("ai.downloading", model=ai.pull.model) }} <span id="pull-text"></span></p>
-<progress id="pull" max="{{ ai.pull.total or 1 }}" value="{{ ai.pull.done }}"></progress>
+<progress id="pull-bar" max="{{ ai.pull.total or 1 }}" value="{{ ai.pull.done }}"></progress>
 {% elif not ai.running %}
 <p>{{ t("ai.no_ollama") }}</p>
 <p class="muted">{{ t("ai.without") }}</p>
