@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import time
 from datetime import timedelta
 
 import httpx
@@ -13,7 +14,7 @@ from app.core.queue import NEW, STARRED, USER, Job, SummaryQueue
 from app.core.retention import clean
 from app.db.models import Article, SeenItem, Setting, Source, Summary, Topic
 from app.db.settings import load_settings
-from app.security.transport import FetchError
+from app.security.transport import FetchError, safe_client
 from tests.conftest import rss
 
 FEED = "https://news.test/feed"
@@ -339,3 +340,31 @@ def test_settings_of_an_earlier_version_are_ignored(db):
         session.add(Setting(key="summary_lang", value='"tr"'))
         session.add(Setting(key="keep_days", value="7"))
     assert load_settings(db).keep_days == 7
+
+
+class SlowSite(httpx.AsyncBaseTransport):
+    """Answers the front page and the addresses in `feeds`; every other address never answers."""
+
+    def __init__(self, front: bytes, **feeds: bytes) -> None:
+        self.front = front
+        self.feeds = feeds
+
+    async def handle_async_request(self, request):
+        path = request.url.path.strip("/")
+        if path and path not in self.feeds:
+            await asyncio.sleep(60)
+        return httpx.Response(200, content=self.feeds.get(path, self.front))
+
+
+def test_slow_addresses_do_not_hold_up_a_feed(monkeypatch):
+    site = SlowSite(b"<html></html>", rss=rss(title="Found"))
+    started = time.monotonic()
+    url, feed = asyncio.run(fetcher.discover(safe_client(site), "slow.test"))
+    assert (url, feed.title) == ("https://slow.test/rss", "Found")
+    assert time.monotonic() - started < 2
+
+
+def test_finding_a_feed_has_a_time_limit(monkeypatch):
+    monkeypatch.setattr("app.core.fetcher.DISCOVER_TIMEOUT", 0.2)
+    with pytest.raises(FetchError, match="timeout"):
+        asyncio.run(fetcher.discover(safe_client(SlowSite(b"<html></html>")), "slow.test"))

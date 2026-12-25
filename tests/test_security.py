@@ -6,6 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.server import create_app
+from app.config import CONNECT_TIMEOUT, FETCH_TIMEOUT
 from app.core.fetcher import parse_feed
 from app.security.transport import (
     FetchError,
@@ -172,3 +173,21 @@ def test_csp_forbids_inline_code(app, service):
         csp = response.headers["content-security-policy"]
         assert "unsafe" not in csp and "script-src 'self'" in csp
         assert "<script>" not in response.text and " style=" not in response.text
+
+
+def test_dead_address_leaves_time_for_the_next_one():
+    limits = []
+
+    class Network(httpcore.AsyncNetworkBackend):
+        async def connect_tcp(self, host, port, timeout=None, *args):  # noqa: ASYNC109
+            limits.append(timeout)
+            if ":" in host:
+                raise httpcore.ConnectTimeout
+            return httpcore.AsyncMockStream([b"HTTP/1.1 200 OK\r\n\r\nhello"])
+
+    async def resolver(host, port):
+        return ["2606:4700::1111", "1.1.1.1"]
+
+    client = safe_client(SafeTransport(GuardedBackend(resolver, Network())))
+    assert get(client, "http://two.test/").body == b"hello"
+    assert limits == [CONNECT_TIMEOUT, FETCH_TIMEOUT]

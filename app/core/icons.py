@@ -1,6 +1,7 @@
 """Site icons: downloaded through the guarded client and served from the database."""
 
 import asyncio
+from collections.abc import Callable
 from datetime import timedelta
 from html.parser import HTMLParser
 from urllib.parse import urljoin
@@ -16,7 +17,6 @@ from app.security.transport import FetchError, fetch
 MAX_ICON = 200 * 1024
 RETRY = timedelta(days=30)
 RETRY_MISSING = timedelta(days=1)
-ADD_WAIT = 6  # seconds that adding a source may wait for its icon
 # Recognized by content, not by what the site says. SVG is left out: it can carry scripts.
 SIGNATURES = {
     b"\x89PNG\r\n\x1a\n": "image/png",
@@ -63,17 +63,10 @@ async def find_icon(client: httpx.AsyncClient, site: str) -> tuple[bytes, str] |
     return None
 
 
-async def icon_for_new(client: httpx.AsyncClient, site: str) -> tuple[bytes, str] | None:
-    """The icon if it comes quickly. If not, the next refresh looks for it again."""
-    try:
-        async with asyncio.timeout(ADD_WAIT):
-            return await find_icon(client, site)
-    except TimeoutError:
-        return None
-
-
-async def update_icons(client: httpx.AsyncClient, db: Database) -> bool:
-    """Look for the icons that were not looked for lately. True if any was found."""
+async def update_icons(
+    client: httpx.AsyncClient, db: Database, on_found: Callable[[int], None]
+) -> None:
+    """Look for the icons that were not looked for lately. `on_found(source_id)` reports each."""
 
     def missing() -> list[tuple[int, str]]:
         with db.read() as session:
@@ -95,10 +88,11 @@ async def update_icons(client: httpx.AsyncClient, db: Database) -> bool:
 
     limit = asyncio.Semaphore(FETCH_CONCURRENCY)
 
-    async def one(source_id: int, site: str) -> bool:
+    async def one(source_id: int, site: str) -> None:
         async with limit:
             found = await find_icon(client, site)
         await asyncio.to_thread(save, source_id, found)
-        return found is not None
+        if found:
+            on_found(source_id)
 
-    return any(await asyncio.gather(*(one(*row) for row in await asyncio.to_thread(missing))))
+    await asyncio.gather(*(one(*row) for row in await asyncio.to_thread(missing)))

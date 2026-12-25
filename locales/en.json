@@ -151,7 +151,7 @@
   "welcome.topics": "Which topics interest you?",
   "error.bad_url": "This address is not valid.",
   "error.blocked_address": "This address belongs to a local network, so it was not opened.",
-  "error.timeout": "Timed out",
+  "error.timeout": "The site did not answer in time",
   "error.network": "Could not connect to the site",
   "error.http_status": "The site returned an error",
   "error.too_big": "The file is too large",

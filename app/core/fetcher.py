@@ -14,7 +14,7 @@ import feedparser
 import httpx
 from sqlmodel import Session, select
 
-from app.config import FETCH_CONCURRENCY, FRESH_WINDOW, FUTURE_TOLERANCE, now
+from app.config import DISCOVER_TIMEOUT, FETCH_CONCURRENCY, FRESH_WINDOW, FUTURE_TOLERANCE, now
 from app.core.extractor import MAX_TEXT
 from app.core.identity import bare_host, clean_url, item_key
 from app.core.matcher import match
@@ -24,6 +24,7 @@ from app.security.sanitize import to_line, to_text
 from app.security.transport import Fetched, FetchError, fetch, is_web_url
 
 log = logging.getLogger(__name__)
+FIRST_FEED_GRACE = 0.5  # seconds
 FEED_PATH = re.compile(r"/(feed|rss|atom)(\.xml)?/?$", re.IGNORECASE)
 ACCEPT = (
     "application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.8, */*;q=0.5"
@@ -130,9 +131,9 @@ class _FeedLinks(HTMLParser):
             self.links.append(a["href"])
 
 
-def feed_candidates(page: Fetched, finder: _FeedLinks) -> list[str]:
-    """Addresses to try for a page that is not a feed, the most likely first."""
-    declared = [urljoin(page.url, link) for link in finder.links]
+def feed_candidates(page: Fetched, finder: _FeedLinks) -> tuple[list[str], list[str]]:
+    """For a page that is not a feed: the feeds it declares, and other addresses worth a try."""
+    declared = [urljoin(page.url, link) for link in finder.links[:2]]
     host = httpx.URL(page.url).host
     linked = set()
     for link in finder.anchors:
@@ -143,15 +144,67 @@ def feed_candidates(page: Fetched, finder: _FeedLinks) -> list[str]:
         if url.host == host and FEED_PATH.search(url.path) and "comment" not in url.path:
             linked.add(str(url))
     # The shortest one is the feed of the whole site, longer ones belong to its sections.
-    usual = [urljoin(page.url, path) for path in ("/feed", "/rss", "/rss.xml")]
-    found = [*declared[:2], *sorted(linked, key=lambda u: (len(u), u))[:2], *usual]
-    return [u for u in dict.fromkeys(found) if is_web_url(u)]
+    others = [
+        *sorted(linked, key=lambda u: (len(u), u))[:2],
+        *(urljoin(page.url, path) for path in ("/feed", "/rss", "/rss.xml")),
+    ]
+    return declared, [u for u in dict.fromkeys(others) if u not in declared]
 
 
 async def _parse(page: Fetched) -> Feed:
     return await asyncio.to_thread(
         parse_feed, page.body, page.url, page.headers.get("content-type", "")
     )
+
+
+async def _first_feed(client: httpx.AsyncClient, urls: list[str]) -> tuple[str, Feed] | None:
+    """Try all addresses at the same time; of the feeds, the earliest in the list wins.
+
+    After the first feed the others get only a moment longer, so that a dead address costs nothing.
+    """
+
+    async def attempt(url: str) -> tuple[str, Feed] | None:
+        try:
+            page = await fetch(client, url, {"Accept": ACCEPT})
+            return page.url, await _parse(page)
+        except FetchError:
+            return None
+
+    tasks = [asyncio.create_task(attempt(url)) for url in urls]
+    try:
+        for finished in asyncio.as_completed(tasks):
+            if await finished:
+                await asyncio.wait(tasks, timeout=FIRST_FEED_GRACE)
+                break
+        return next((t.result() for t in tasks if t.done() and t.result()), None)
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
+def _read_links(page: Fetched) -> _FeedLinks:
+    finder = _FeedLinks()
+    finder.feed(page.body.decode("utf-8", "replace"))
+    return finder
+
+
+async def _discover(client: httpx.AsyncClient, url: str) -> tuple[str, Feed]:
+    page = await fetch(client, url, {"Accept": ACCEPT})
+    try:
+        feed = await _parse(page)
+        feed.title = better_title(feed.title, feed.site_url, "")
+        return page.url, feed
+    except FetchError as exc:
+        not_feed = exc
+    finder = await asyncio.to_thread(_read_links, page)
+    declared, others = feed_candidates(page, finder)
+    found = await _first_feed(client, declared) or await _first_feed(client, others)
+    if not found:
+        raise not_feed
+    address, feed = found
+    feed.site_url = page.url  # the page that the person knows
+    feed.title = better_title(feed.title, page.url, finder.site_name)
+    return address, feed
 
 
 async def discover(client: httpx.AsyncClient, url: str) -> tuple[str, Feed]:
@@ -161,25 +214,11 @@ async def discover(client: httpx.AsyncClient, url: str) -> tuple[str, Feed]:
         url = f"https://{url}"
     if not is_web_url(url):
         raise FetchError("bad_url")
-    page = await fetch(client, url, {"Accept": ACCEPT})
     try:
-        feed = await _parse(page)
-        feed.title = better_title(feed.title, feed.site_url, "")
-        return page.url, feed
-    except FetchError as exc:
-        not_feed = exc
-    finder = _FeedLinks()
-    finder.feed(page.body.decode("utf-8", "replace"))
-    for candidate in feed_candidates(page, finder):
-        try:
-            found = await fetch(client, candidate, {"Accept": ACCEPT})
-            feed = await _parse(found)
-        except FetchError:
-            continue
-        feed.site_url = page.url  # the page that the person knows
-        feed.title = better_title(feed.title, page.url, finder.site_name)
-        return found.url, feed
-    raise not_feed
+        async with asyncio.timeout(DISCOVER_TIMEOUT):
+            return await _discover(client, url)
+    except TimeoutError as exc:
+        raise FetchError("timeout") from exc
 
 
 def store(session: Session, source: Source, feed: Feed, topics: list[Topic]) -> list[Article]:

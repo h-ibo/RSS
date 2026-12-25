@@ -15,7 +15,6 @@ from app.api.pages import STEPS, TABS, reader_response
 from app.api.render import render, service_of
 from app.config import VERSION, now
 from app.core.fetcher import discover, rematch, restore
-from app.core.icons import icon_for_new
 from app.core.queue import NEW, STARRED
 from app.core.retention import delete_articles
 from app.core.service import MODEL_SIZES, Service
@@ -189,20 +188,15 @@ async def add_source(url: Text, next: Text, service: Service = Depends(service_o
     except FetchError as exc:
         return _back(next, exc.code)
 
-    icon = await icon_for_new(service.client, feed.site_url or address)
-
     def save() -> None:
-        source = Source(name=feed.title[:120], feed_url=address, site_url=feed.site_url)
-        if icon:
-            source.icon, source.icon_type = icon
-            source.icon_checked = now()
         with service.db.write() as session:
-            session.add(source)
+            session.add(Source(name=feed.title[:120], feed_url=address, site_url=feed.site_url))
 
     try:
         await asyncio.to_thread(save)
     except IntegrityError:
         return _back(next, "source_exists")
+    service.spawn(service.find_icons())  # the page shows the icon when it comes
     _refresh_if_ready(service)
     return _back(next)
 

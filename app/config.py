@@ -18,6 +18,8 @@ WEB_DIR = ROOT / "app" / "web"
 
 MAX_BYTES = 5 * 1024 * 1024
 FETCH_TIMEOUT = 15.0
+DISCOVER_TIMEOUT = 20.0  # finding the feed of a new source, all attempts together
+CONNECT_TIMEOUT = 3.0  # for one address of a host that has more of them
 MAX_REDIRECTS = 3
 FETCH_CONCURRENCY = 8
 

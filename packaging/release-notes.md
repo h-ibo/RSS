@@ -2,8 +2,8 @@ Haber Özetleyici is a desktop RSS reader that shows only the stories on your to
 them in English.
 
 **New in this version:** the app can update itself from now on, and a "What's new" page lists the
-changes. Site icons appear as soon as you add a site, also for sites such as The Register, and
-sources get a proper name.
+changes. Adding a site no longer hangs on slow sites, site icons appear as soon as you add a site,
+also for sites such as The Register, and sources get a proper name.
 
 **Download**
 

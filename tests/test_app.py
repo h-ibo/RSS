@@ -119,7 +119,9 @@ def test_icon_is_there_as_soon_as_a_source_is_added(client, web):
     icon = httpx.Response(200, content=png)
     web.pages["https://example.com/favicon.ico"] = icon  # the site that the feed names
     page = client.post("/sources", data={"url": FEED, "next": "/welcome/sources"})
-    assert 'src="/sources/1/icon"' in page.text
+    assert "Test Feed" in page.text
+    until(lambda: client.get("/sources/1/icon").status_code == 200)
+    assert 'src="/sources/1/icon"' in client.get("/welcome/sources").text
     assert client.get("/sources/1/icon").content == png
 
 
