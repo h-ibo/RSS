@@ -16,7 +16,7 @@ from dataclasses import dataclass
 import httpcore
 import httpx
 
-from app.config import FETCH_TIMEOUT, MAX_BYTES, MAX_REDIRECTS
+from app.config import CONNECT_TIMEOUT, FETCH_TIMEOUT, MAX_BYTES, MAX_REDIRECTS
 
 USER_AGENT = "HaberOzetleyici/0.1 (RSS reader)"
 Resolver = Callable[[str, int], Awaitable[list[str]]]
@@ -72,10 +72,14 @@ class GuardedBackend(httpcore.AsyncNetworkBackend):
         if not addresses or not all(is_public(a) for a in addresses):
             raise BlockedAddress(host)
         error: Exception | None = None
-        for address in addresses:
+        for number, address in enumerate(addresses, start=1):
+            # Without this limit a network with broken IPv6 uses up all the time on the first one.
+            limit = timeout
+            if number < len(addresses):
+                limit = min(timeout or CONNECT_TIMEOUT, CONNECT_TIMEOUT)
             try:
                 return await self._inner.connect_tcp(
-                    address, port, timeout, local_address, socket_options
+                    address, port, limit, local_address, socket_options
                 )
             except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
                 error = exc

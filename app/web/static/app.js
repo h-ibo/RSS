@@ -99,6 +99,16 @@ function showStatus(text) {
 
 // --- live events -----------------------------------------------------------------------------
 
+// Puts the icon in place of the letter, if the server has one by now.
+function showIcon(badge) {
+  if (!badge) return;
+  const image = new Image();
+  image.className = "site-icon";
+  image.alt = "";
+  image.onload = () => badge.replaceWith(image);
+  image.src = `/sources/${badge.dataset.source}/icon`;
+}
+
 function listen() {
   const events = new EventSource("/events");
   const on = (name, handler) =>
@@ -114,6 +124,8 @@ function listen() {
   on("pull_end", () => {
     if ($("#ai-status")) htmx.ajax("GET", "/ai/status", { target: "#ai-status" });
   });
+  on("icon", ({ id }) => showIcon($(`.badge[data-source="${id}"]`)));
+  on("hello", () => document.querySelectorAll(".badge[data-source]").forEach(showIcon));
   if (!panes) return;
 
   on("progress", ({ text, busy, updated }) => {
@@ -160,6 +172,7 @@ document.addEventListener("submit", (event) => {
   const button = $("button", event.target);
   if (text && button) {
     button.textContent = text;
+    event.target.classList.add("busy");
     setTimeout(() => (button.disabled = true));
   }
 });

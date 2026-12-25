@@ -207,6 +207,9 @@ blockquote strong { color: var(--text); }
 
 .add, .inline { display: flex; gap: 8px; align-items: center; }
 .add input { flex: 1; min-width: 0; }
+.add { position: relative; }
+.add.busy::after { content: ""; position: absolute; left: 0; bottom: -8px; height: 3px; width: 30%; border-radius: 2px; background: var(--accent); animation: slide 1.2s ease-in-out infinite alternate; }
+@keyframes slide { to { left: 70%; } }
 .stack { display: grid; gap: 12px; justify-items: start; }
 .stack label:not(.check) { display: grid; gap: 4px; width: 100%; font-weight: 600; }
 .check { display: flex; gap: 10px; align-items: baseline; }

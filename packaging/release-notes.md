@@ -1,7 +1,7 @@
 Haber Özetleyici is a desktop RSS reader that shows only the stories on your topics and summarizes
 them in English.
 
-**New in this version:** site icons appear as soon as you add a site, also for sites such as The
+**New in this version:** adding a site no longer hangs on slow sites, site icons appear as soon as you add a site, also for sites such as The
 Register, and sources get a proper name.
 
 **Download**

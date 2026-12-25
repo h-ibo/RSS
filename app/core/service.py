@@ -56,6 +56,7 @@ class Service:
         self.keys = KeyStore()
         self.update: str | None = None  # a newer version of the app
         self._settings_lock = threading.RLock()
+        self._icon_lock = asyncio.Lock()
         self.settings = load_settings(db)
         self.broker = Broker()
         self.queue = SummaryQueue(
@@ -197,7 +198,13 @@ class Service:
         await self.enqueue()
         self.broker.publish("list")
         self.publish_progress()
-        self.spawn(update_icons(self.client, self.db))
+        self.spawn(self.find_icons())
+
+    async def find_icons(self) -> None:
+        async with self._icon_lock:  # adding a source and a refresh can both ask for it
+            await update_icons(
+                self.client, self.db, lambda number: self.broker.publish("icon", id=number)
+            )
 
     async def enqueue(self) -> None:
         """Queue every recent article without a summary, and detailed texts of starred ones."""
