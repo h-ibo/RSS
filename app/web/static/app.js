@@ -97,6 +97,19 @@ function showStatus(text) {
   el.textContent = text || (updated ? `${updatedLabel} ${clock.format(new Date(updated))}` : never);
 }
 
+function reloadSidebar() {
+  const url = location.pathname + location.search;
+  htmx.ajax("GET", url, { target: ".sidebar", select: ".sidebar", swap: "outerHTML" });
+}
+
+function showDownload(id, { done, total }) {
+  const bar = $(`#${id}-bar`);
+  if (!bar) return;
+  bar.max = total;
+  bar.value = done;
+  $(`#${id}-text`).textContent = new Intl.NumberFormat(lang, { style: "percent" }).format(done / total);
+}
+
 // --- live events -----------------------------------------------------------------------------
 
 // Puts the icon in place of the letter, if the server has one by now.
@@ -114,15 +127,14 @@ function listen() {
   const on = (name, handler) =>
     events.addEventListener(name, (event) => handler(JSON.parse(event.data)));
 
-  on("pull", ({ done, total }) => {
-    const bar = $("#pull");
-    if (!bar) return;
-    bar.max = total;
-    bar.value = done;
-    $("#pull-text").textContent = new Intl.NumberFormat(lang, { style: "percent" }).format(done / total);
-  });
+  on("pull", (data) => showDownload("pull", data));
   on("pull_end", () => {
     if ($("#ai-status")) htmx.ajax("GET", "/ai/status", { target: "#ai-status" });
+  });
+  on("update_progress", (data) => showDownload("update", data));
+  on("update", () => {
+    if ($("#update")) htmx.ajax("GET", "/update/status", { target: "#update", swap: "outerHTML" });
+    if (panes) reloadSidebar();
   });
   on("icon", ({ id }) => showIcon($(`.badge[data-source="${id}"]`)));
   on("hello", () => document.querySelectorAll(".badge[data-source]").forEach(showIcon));
@@ -191,10 +203,7 @@ document.addEventListener("htmx:afterRequest", (event) => {
     el.textContent = el.dataset.label;
     el.disabled = false;
   }
-  if (event.detail.pathInfo.requestPath.endsWith("/star")) {
-    const url = location.pathname + location.search;
-    htmx.ajax("GET", url, { target: ".sidebar", select: ".sidebar", swap: "outerHTML" });
-  }
+  if (event.detail.pathInfo.requestPath.endsWith("/star")) reloadSidebar();
 });
 
 document.addEventListener("keydown", (event) => {

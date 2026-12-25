@@ -24,6 +24,7 @@ class Settings(BaseModel):
     translated_titles: bool = True
     keep_days: int = 30
     last_refresh: str | None = None
+    seen_version: str = ""  # whose changes the user has seen
     tokens_month: str = ""  # "2026-12"
     tokens_used: int = 0  # by API providers in that month
 

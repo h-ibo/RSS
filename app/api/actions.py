@@ -13,7 +13,7 @@ from sqlmodel import func, select
 from app.api import views
 from app.api.pages import STEPS, TABS, reader_response
 from app.api.render import render, service_of
-from app.config import now
+from app.config import VERSION, now
 from app.core.fetcher import discover, rematch, restore
 from app.core.queue import NEW, STARRED
 from app.core.retention import delete_articles
@@ -387,6 +387,17 @@ def visit_update() -> None:
     webbrowser.open(RELEASES_PAGE)
 
 
+@router.post("/update/check")
+async def check_update(service: Service = Depends(service_of)):
+    await service.updater.check()
+    return render(service, "partials/update.html")
+
+
+@router.post("/update/install", status_code=DONE)
+async def install_update(service: Service = Depends(service_of)) -> None:
+    service.spawn(service.updater.install())
+
+
 @router.post("/ai/pull")
 async def pull(model: Text, service: Service = Depends(service_of)):
     if model not in MODEL_SIZES:
@@ -416,7 +427,7 @@ def use_light_mode(service: Service = Depends(service_of)) -> None:
 
 @router.post("/welcome/finish")
 async def finish(service: Service = Depends(service_of)):
-    await asyncio.to_thread(service.update_settings, onboarded=True)
+    await asyncio.to_thread(service.update_settings, onboarded=True, seen_version=VERSION)
     service.spawn(service.refresh())
     return RedirectResponse("/", 303)
 

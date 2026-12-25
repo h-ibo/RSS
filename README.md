@@ -19,6 +19,7 @@ This is an early version. The installers are not signed, so the first start need
 - Click a summary sentence to see the sentence it rests on. Numbers, versions and CVE ids that are
   not in the source are flagged
 - Light and dark theme, keyboard shortcuts
+- Tells you about a new version, shows what changed and installs it with one button
 - Instead of Ollama, your own Anthropic, OpenAI or Google Gemini API key, kept in the key store of
   the operating system
 
@@ -58,11 +59,19 @@ The installers are not signed yet, so the system warns about them.
 - **Virus warning?** Unsigned apps packaged with PyInstaller are often reported by mistake. You can
   compare the file with `SHA256SUMS.txt` in the release, or run the app from source.
 
+## Updates
+
+**What's new** in the sidebar shows the changes and has the **Update now** button. The app downloads
+the installer from this repository's releases, compares it with the checksum that GitHub gives for
+it, replaces itself and opens again. Version 0.1.0 cannot do this yet and has to be replaced by hand
+once. On macOS the app must be in the Applications folder, and because it is not signed yet, macOS may
+ask again for access to a stored API key.
+
 ## Privacy
 
 - No telemetry, no analytics, no account.
 - The app connects to the internet to download feeds, article pages and site icons, and to ask
-  GitHub at start whether there is a newer version. Model downloads are made by Ollama. Remote
+  GitHub at start and every 6 hours whether there is a newer version. Model downloads are made by Ollama. Remote
   pictures in stories are never loaded.
 - With Ollama, article text goes only to the Ollama address in your settings, which is this computer
   by default. If you choose an API provider, the text of summarized stories is sent to it.

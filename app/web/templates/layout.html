@@ -19,10 +19,11 @@
   {% endfor %}
   {% endif %}
   <div class="nav-foot">
-    {% if update %}<button class="update" hx-post="/update/visit" hx-swap="none">{{ t("update.available", version=update) }}</button>{% endif %}
+    {% if updater.release %}<a class="update" href="/settings/updates"><strong>{{ t("update.available", version=updater.release.version) }}</strong><small>{{ t("update.see") }}</small></a>{% endif %}
     {% for name, days in nav.failing %}
     <a class="failing" href="/settings/sources" hx-disable>{{ t("nav.failing", name=name, n=days) if days else t("nav.failing_today", name=name) }}</a>
     {% endfor %}
+    <a class="nav-item" href="/settings/updates">{{ icon("news") }}<span>{{ t("nav.updates") }}</span>{% if unseen or updater.release %}<i class="unseen" role="img" aria-label="{{ t('update.unseen') }}"></i>{% endif %}</a>
     <a class="nav-item" href="/settings/sources">{{ icon("settings") }}<span>{{ t("nav.settings") }}</span></a>
   </div>
 </nav>

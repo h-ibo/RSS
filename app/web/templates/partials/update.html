@@ -1,0 +1,30 @@
+{% set release = updater.release %}
+<div class="box" id="update">
+  {% if updater.step == "download" %}
+  <p><strong>{{ t("update.downloading", version=release.version) }}</strong> <span id="update-text"></span></p>
+  <progress id="update-bar" max="{{ release.asset.size }}" value="{{ updater.done }}" aria-label="{{ t('update.downloading', version=release.version) }}"></progress>
+  <p class="fine">{{ t("update.restarts") }}</p>
+  {% elif updater.step == "install" %}
+  <p><strong>{{ t("update.installing", version=release.version) }}</strong></p>
+  <p class="fine">{{ t("update.restarts") }}</p>
+  {% else %}
+  {% if updater.error %}<p class="error" role="alert">{{ t("error." ~ updater.error) }}</p>{% endif %}
+  {% if release %}
+  <p><strong>{{ t("update.available", version=release.version) }}</strong><br><small>{{ t("update.current", version=version) }}</small></p>
+  {% with changes = release.notes %}{% include "partials/notes.html" %}{% endwith %}
+  {% if updater.blocked %}
+  <p class="fine">{{ t("error." ~ updater.blocked) }}</p>
+  <button class="button primary" hx-post="/update/visit" hx-swap="none">{{ t("update.page") }}</button>
+  {% else %}
+  <div class="inline">
+    <button class="button primary" data-action="disable" hx-post="/update/install" hx-swap="none">{{ t("update.install") }}</button>
+    {% if updater.error %}<button class="button" hx-post="/update/visit" hx-swap="none">{{ t("update.page") }}</button>{% endif %}
+  </div>
+  <p class="fine">{{ t("update.restarts") }}</p>
+  {% endif %}
+  {% else %}
+  <p><strong>{{ t("update.current", version=version) }}</strong>{% if updater.checked and not updater.error %}<br><small>{{ t("update.latest") }}</small>{% endif %}</p>
+  <button class="button" hx-post="/update/check" hx-target="#update" hx-swap="outerHTML" data-busy="{{ t('update.checking') }}">{{ t("update.check") }}</button>
+  {% endif %}
+  {% endif %}
+</div>

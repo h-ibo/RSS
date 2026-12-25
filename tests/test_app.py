@@ -9,6 +9,7 @@ from sqlmodel import select
 
 from app.api.server import create_app
 from app.config import LOCALES_DIR, WEB_DIR
+from app.core.version import Release
 from app.db.models import Article, SeenItem, Source
 from tests.conftest import rss
 from tests.test_pipeline import LONG
@@ -183,7 +184,8 @@ def test_new_version_notice(ready, service, monkeypatch):
     opened = []
     monkeypatch.setattr("webbrowser.open", opened.append)
     assert "New version" not in ready.get("/").text
-    service.update = "9.0.0"
+    service.updater.release = Release("9.0.0", None, [])
     assert "New version: 9.0.0" in ready.get("/").text
+    assert "no installer for your system" in ready.get("/settings/updates").text
     ready.post("/update/visit")
     assert opened == ["https://github.com/h-ibo/RSS/releases/latest"]

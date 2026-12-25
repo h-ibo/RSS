@@ -21,7 +21,7 @@ from app.core.fetcher import newest_first, refresh_all
 from app.core.icons import update_icons
 from app.core.queue import MAX_PARALLEL, NEW, STARRED, USER, Job, SummaryQueue, on_battery
 from app.core.retention import clean
-from app.core.version import newer_version
+from app.core.updater import Updater
 from app.db.models import Article, Summary
 from app.db.settings import LIGHT_MODEL, STANDARD_MODEL, load_settings, save_settings
 from app.db.writer import Database
@@ -54,11 +54,11 @@ class Service:
         self.client = client
         self.gate = SessionGate()
         self.keys = KeyStore()
-        self.update: str | None = None  # a newer version of the app
         self._settings_lock = threading.RLock()
         self._icon_lock = asyncio.Lock()
         self.settings = load_settings(db)
         self.broker = Broker()
+        self.updater = Updater(client, self.broker, db.path.parent / "update")
         self.queue = SummaryQueue(
             self._run_job,
             self.publish_progress,
@@ -86,7 +86,7 @@ class Service:
             await asyncio.to_thread(self.keys.load, self.settings.provider)
         if self.settings.onboarded:
             await self.refresh()
-            self.update = await newer_version(self.client)
+            await self.updater.watch()
 
     async def stop(self) -> None:
         for task in list(self._tasks):

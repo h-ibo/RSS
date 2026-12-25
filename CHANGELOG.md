@@ -4,6 +4,9 @@ Versions follow [semantic versioning](https://semver.org/).
 
 ## 0.1.1
 
+- The app updates itself: press Update now and it opens again in the new version.
+- New "What's new" page with the changes of each version. A dot in the sidebar tells you when there
+  is something new.
 - The icon of a site is shown as soon as the site is added, not only after the first refresh.
 - Adding a site no longer hangs when some of its addresses do not answer: they are tried together,
   the whole search ends after 20 seconds, and a moving bar shows that it is working.

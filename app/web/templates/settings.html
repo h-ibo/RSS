@@ -41,6 +41,9 @@
       <p>{{ t("general.erase_note") }}</p>
       <form method="post" action="/data/erase"><button class="button danger">{{ t("general.erase_yes") }}</button></form>
     </details>
+    {% elif tab == "updates" %}
+    {% include "partials/update.html" %}
+    {% include "partials/notes.html" %}
     {% else %}
     <p><strong>{{ app_name }}</strong><br>{{ t("about.version", version=version) }}</p>
     <p>{{ t("about.privacy") }}</p>

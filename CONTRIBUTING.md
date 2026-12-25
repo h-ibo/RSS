@@ -14,6 +14,10 @@ The tests need neither the internet nor Ollama.
   `packaging/release-notes.md`, then run the build workflow on `main` with "publish" ticked.
 - To compare summary models: `uv run python -m tools.eval_model llama3.1:8b llama3.2:3b`.
 
+- The app shows the bullet points of `CHANGELOG.md` to its users as plain text, so write them for
+  readers of news, without Markdown.
+- Do not rename the installer files: installed apps look for them by name.
+
 ## Rules the code relies on
 
 - **Texts**: never write visible text in code or templates. Add a key to `locales/en.json` and

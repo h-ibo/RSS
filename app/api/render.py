@@ -32,7 +32,8 @@ def render(service: Service, template: str, **values: object) -> HTMLResponse:
         settings=settings,
         app_name=APP_NAME,
         version=VERSION,
-        update=service.update,
+        updater=service.updater,
+        unseen=settings.onboarded and settings.seen_version != VERSION,
         providers=API_PROVIDERS,
         **values,
     )

@@ -8,12 +8,13 @@ from sqlmodel import select
 
 from app.api import views
 from app.api.render import page, render, service_of
-from app.config import now
+from app.config import VERSION, now
 from app.core.service import Service
+from app.core.version import own_changelog
 from app.db.models import Source, Topic
 
 router = APIRouter()
-TABS = ("sources", "topics", "ai", "general", "about")
+TABS = ("sources", "topics", "ai", "general", "updates", "about")
 STEPS = ("hello", "ai", "sources", "topics")
 
 
@@ -118,6 +119,8 @@ def _setup_lists(service: Service) -> dict:
 def settings(tab: str, error: str = "", service: Service = Depends(service_of)):
     if tab not in TABS:
         raise HTTPException(404)
+    if tab == "updates" and service.settings.seen_version != VERSION:
+        service.update_settings(seen_version=VERSION)
     return render(
         service,
         "settings.html",
@@ -126,6 +129,7 @@ def settings(tab: str, error: str = "", service: Service = Depends(service_of)):
         error=_error(error),
         next=f"/settings/{tab}",
         data_path=service.db.path,
+        changes=own_changelog() if tab == "updates" else [],
         **_setup_lists(service),
     )
 
@@ -145,6 +149,11 @@ def welcome(step: str, error: str = "", service: Service = Depends(service_of)):
         next=f"/welcome/{step}",
         **_setup_lists(service),
     )
+
+
+@router.get("/update/status")
+def update_status(service: Service = Depends(service_of)):
+    return render(service, "partials/update.html")
 
 
 @router.get("/ai/status")

@@ -10,12 +10,14 @@ import threading
 import time
 import webbrowser
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 import httpx
 import uvicorn
 
 from app.api.server import create_app
-from app.config import APP_NAME, data_dir
+from app.config import APP_NAME, VERSION, data_dir
+from app.core import installer
 from app.core.service import Service
 from app.db.writer import Database
 from app.llm.anthropic import AnthropicSummarizer
@@ -80,7 +82,13 @@ def main() -> None:
     parser.add_argument(
         "--self-test", action="store_true", help="check that the packaged parts load, then exit"
     )
+    parser.add_argument(
+        "--install-update", type=Path, metavar="FILE", help="used by CI: install FILE and restart"
+    )
     args = parser.parse_args()
+    if args.install_update:
+        installer.install(args.install_update.resolve(), VERSION)
+        return
     if args.self_test:
         os.environ["HABER_DATA_DIR"] = tempfile.mkdtemp()
     set_up_log()
@@ -108,6 +116,7 @@ def main() -> None:
         if args.self_test:
             self_test(url)
         elif args.browser:
+            service.updater.quit = lambda: setattr(server, "should_exit", True)
             webbrowser.open(url)
             print("Ctrl+C to quit")
             thread.join()
@@ -117,6 +126,7 @@ def main() -> None:
             window = webview.create_window(
                 APP_NAME, url, width=1200, height=780, min_size=(760, 520)
             )
+            service.updater.quit = window.destroy
             window.events.loaded += lambda: log.info("Window loaded")  # CI looks for this line
             webview.start()
     except KeyboardInterrupt:
