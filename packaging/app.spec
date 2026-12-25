@@ -5,8 +5,6 @@ import sys
 from importlib import metadata
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files
-
 ROOT = Path(SPECPATH).parent
 sys.path.insert(0, str(ROOT))
 from app.config import APP_NAME, VERSION  # noqa: E402
@@ -28,12 +26,10 @@ analysis = Analysis(
     pathex=[str(ROOT)],
     datas=[
         (str(ROOT / "locales"), "locales"),
-        (str(ROOT / "prompts"), "prompts"),
         (str(ROOT / "app" / "web"), "app/web"),
         (str(ROOT / "LICENSE"), "."),
         (str(ROOT / "CHANGELOG.md"), "."),
         *licenses(),
-        *collect_data_files("trafilatura"),
     ],
     excludes=["tkinter", "PIL", "numpy", "matplotlib", "IPython", "pytest", "PyQt5", "PyQt6"],
 )

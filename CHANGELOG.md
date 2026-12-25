@@ -2,7 +2,19 @@
 
 Versions follow [semantic versioning](https://semver.org/).
 
-## 0.1.1
+## 0.2.0
+
+- Today now shows every headline of the day from the sites you added. You no longer enter topics or
+  keywords.
+- Click a headline and the story opens on its own site, in your browser.
+- Your sites are in the sidebar with the number of headlines today. Click one to see only that site.
+- Summaries and everything else that used AI are gone, so the app no longer needs Ollama or an API
+  key. If you had saved a key, it is still in the key store of your system under HaberOzetleyici and
+  you can delete it there.
+- The app looks for new headlines every 30 minutes while it is open.
+- Your sites and starred stories stay. Topics and summaries from earlier versions are deleted.
+
+## 0.1.1 (2026-12-25)
 
 - The app updates itself: press Update now and it opens again in the new version.
 - New "What's new" page with the changes of each version. A dot in the sidebar tells you when there

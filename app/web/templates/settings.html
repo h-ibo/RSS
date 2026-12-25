@@ -3,9 +3,6 @@
 {% macro options(name, choices, current) %}
 <select name="{{ name }}">{% for value, label in choices %}<option value="{{ value }}"{% if value == current %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
 {% endmacro %}
-{% macro checkbox(name, on) %}
-<label class="check"><input type="checkbox" name="{{ name }}" value="true"{% if on %} checked{% endif %}>{{ caller() }}</label>
-{% endmacro %}
 {% block body_class %}backdrop{% endblock %}
 {% block body %}
 <div class="dialog">
@@ -17,19 +14,6 @@
     <header><h2>{{ t("settings." ~ tab) }}</h2><a class="icon-button" href="/" data-key="escape" aria-label="{{ t('settings.close') }}">{{ icon("close") }}</a></header>
     {% if error %}<p class="error" role="alert">{{ t("error." ~ error) }}</p>{% endif %}
     {% if tab == "sources" %}{% include "partials/sources.html" %}
-    {% elif tab == "topics" %}{% include "partials/topics.html" %}
-    {% elif tab == "ai" %}
-    {% include "partials/ai_box.html" %}
-    <form class="stack" method="post" action="/settings/ai">
-      {% if settings.provider == "ollama" %}
-      <label>{{ t("ai.model") }}<input name="model" required value="{{ settings.model }}" spellcheck="false"></label>
-      <label>{{ t("ai.url") }}<input name="ollama_url" required value="{{ settings.ollama_url }}" spellcheck="false"></label>
-      {% endif %}
-      {% call checkbox("translated_titles", settings.translated_titles) %}{{ t("ai.titles") }}{% endcall %}
-      {% call checkbox("light_mode", settings.light_mode) %}{{ t("ai.light_mode") }}{% endcall %}
-      {% if settings.provider == "ollama" %}{% call checkbox("pause_on_battery", settings.pause_on_battery) %}{{ t("ai.battery") }}{% endcall %}{% endif %}
-      <button class="button primary">{{ t("settings.save") }}</button>
-    </form>
     {% elif tab == "general" %}
     <form class="stack" method="post" action="/settings/general">
       <label>{{ t("general.theme") }}{{ options("theme", [("system", t("general.theme_system")), ("light", t("general.theme_light")), ("dark", t("general.theme_dark"))], settings.theme) }}</label>
@@ -48,7 +32,7 @@
     <p><strong>{{ app_name }}</strong><br>{{ t("about.version", version=version) }}</p>
     <p>{{ t("about.privacy") }}</p>
     <h3>{{ t("about.keys") }}</h3>
-    <dl class="keys">{% for key, name in [("J / K", "jk"), ("R", "r"), ("D", "d"), ("O", "o"), ("S", "s"), ("M", "m"), ("Esc", "esc")] %}<dt><kbd>{{ key }}</kbd></dt><dd>{{ t("keys." ~ name) }}</dd>{% endfor %}</dl>
+    <dl class="keys">{% for key, name in [("J / K", "jk"), ("O", "o"), ("S", "s"), ("M", "m"), ("R", "r")] %}<dt><kbd>{{ key }}</kbd></dt><dd>{{ t("keys." ~ name) }}</dd>{% endfor %}</dl>
     <p class="fine">{{ t("about.licenses") }}</p>
     {% endif %}
   </main>

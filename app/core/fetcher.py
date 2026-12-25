@@ -1,4 +1,4 @@
-"""Downloads feeds, separates new items and filters them."""
+"""Downloads feeds, saves the new headlines."""
 
 import asyncio
 import calendar
@@ -6,7 +6,7 @@ import io
 import logging
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.parse import urljoin
 
@@ -14,13 +14,11 @@ import feedparser
 import httpx
 from sqlmodel import Session, select
 
-from app.config import DISCOVER_TIMEOUT, FETCH_CONCURRENCY, FRESH_WINDOW, FUTURE_TOLERANCE, now
-from app.core.extractor import MAX_TEXT
+from app.config import DISCOVER_TIMEOUT, FETCH_CONCURRENCY, FUTURE_TOLERANCE, now
 from app.core.identity import bare_host, clean_url, item_key
-from app.core.matcher import match
-from app.db.models import Article, ArticleTopic, SeenItem, Source, Topic
+from app.db.models import Article, SeenItem, Source
 from app.db.writer import Database
-from app.security.sanitize import to_line, to_text
+from app.security.sanitize import to_line
 from app.security.transport import Fetched, FetchError, fetch, is_web_url
 
 log = logging.getLogger(__name__)
@@ -37,8 +35,6 @@ class Entry:
     url: str
     comments_url: str | None
     title: str
-    rss_text: str
-    full_text: str | None
     published: datetime | None
 
 
@@ -76,17 +72,12 @@ def parse_feed(body: bytes, url: str, content_type: str = "") -> Feed:
         if not is_web_url(link) or not title:
             continue
         comments = raw.get("comments")
-        summary = to_text(raw.get("summary"))[:MAX_TEXT]
-        bodies = [c.get("value", "") for c in raw.get("content", [])]
-        content = to_text(max(bodies, key=len, default=""))
         entries.append(
             Entry(
                 guid=raw.get("id"),
                 url=clean_url(link),
                 comments_url=comments if comments and is_web_url(comments) else None,
                 title=title[:500],
-                rss_text=summary or content[:MAX_TEXT],
-                full_text=content[:MAX_TEXT] if len(content) > max(1500, len(summary)) else None,
                 published=_date(raw),
             )
         )
@@ -221,79 +212,38 @@ async def discover(client: httpx.AsyncClient, url: str) -> tuple[str, Feed]:
         raise FetchError("timeout") from exc
 
 
-def store(session: Session, source: Source, feed: Feed, topics: list[Topic]) -> list[Article]:
-    """Save the unseen items of one feed. Returns the articles that were added."""
+def store(session: Session, source: Source, feed: Feed) -> int:
+    """Save the unseen items of one feed. Returns how many there were."""
     moment = now()
-    first_scan = source.last_success is None
     seen = {
         s.key: s
         for s in session.exec(select(SeenItem).where(SeenItem.source_id == source.id)).all()
     }
-    added = []
-    handled = set()
+    added = 0
     for entry in feed.entries:
         key = item_key(source.id, entry.guid, entry.url)
-        if key in handled:
+        if item := seen.get(key):
+            item.last_seen = moment
             continue
-        handled.add(key)
-        item = seen.get(key)
-        known = item is not None
-        if item is None:
-            item = SeenItem(source_id=source.id, key=key, first_seen=moment, last_seen=moment)
-            session.add(item)
-        item.last_seen = moment
-        # A known item is looked at again only if the filter dropped it: topics may have changed.
-        if known and item.rejected_title is None:
-            continue
-
+        seen[key] = SeenItem(source_id=source.id, key=key, first_seen=moment, last_seen=moment)
+        session.add(seen[key])
         estimated = entry.published is None or entry.published > moment + FUTURE_TOLERANCE
-        published = item.first_seen if estimated else min(entry.published, moment)
-        result = match(entry.title, entry.rss_text, topics)
-        if not result.topics:
-            if not known:
-                item.rejected_title = entry.title
-                item.rejected_url = entry.url
-                item.rejected_date = published
-            item.reject_reason = result.reason
-            continue
-
-        item.rejected_title = item.rejected_url = item.rejected_date = item.reject_reason = None
-        old = published < moment - FRESH_WINDOW or (first_scan and entry.published is None)
-        article = Article(
-            source_id=source.id,
-            seen_key=key,
-            guid=entry.guid,
-            url=entry.url,
-            comments_url=entry.comments_url,
-            title=entry.title,
-            rss_text=entry.rss_text,
-            full_text=entry.full_text,
-            published_at=published,
-            date_estimated=estimated,
-            unsummarized=old,
-            status="read" if old and (first_scan or known) else "new",
+        session.add(
+            Article(
+                source_id=source.id,
+                seen_key=key,
+                guid=entry.guid,
+                url=entry.url,
+                comments_url=entry.comments_url,
+                title=entry.title,
+                published_at=moment if estimated else min(entry.published, moment),
+                date_estimated=estimated,
+            )
         )
-        session.add(article)
-        session.flush()
-        for topic_id, keyword in result.topics.items():
-            session.add(ArticleTopic(article_id=article.id, topic_id=topic_id, match_value=keyword))
-        added.append(article)
+        added += 1
     source.last_success = moment
     session.add(source)
     return added
-
-
-def rematch(session: Session, topics: list[Topic]) -> None:
-    """After a topic changed: file stored articles again and fetch every feed in full."""
-    for link in session.exec(select(ArticleTopic)).all():
-        session.delete(link)
-    session.flush()
-    for article in session.exec(select(Article)).all():
-        for topic_id, keyword in match(article.title, article.rss_text, topics).topics.items():
-            session.add(ArticleTopic(article_id=article.id, topic_id=topic_id, match_value=keyword))
-    for source in session.exec(select(Source)).all():
-        source.etag = source.last_modified = None
-        session.add(source)
 
 
 async def refresh_source(client: httpx.AsyncClient, db: Database, source: Source) -> int:
@@ -333,8 +283,7 @@ async def refresh_source(client: httpx.AsyncClient, db: Database, source: Source
             if feed is None:
                 return 0
             row.site_url = row.site_url or feed.site_url
-            topics = list(session.exec(select(Topic)).all())
-            count = len(store(session, row, feed, topics))
+            count = store(session, row, feed)
             row.etag = page.headers.get("etag")
             row.last_modified = page.headers.get("last-modified")
             return count
@@ -343,7 +292,9 @@ async def refresh_source(client: httpx.AsyncClient, db: Database, source: Source
 
 
 async def refresh_all(client: httpx.AsyncClient, db: Database, on_step) -> int:
-    """Update every enabled source, at most 8 at a time. `on_step(done, total)` reports."""
+    """Update every enabled source, at most 8 at a time. Returns the number of new headlines.
+
+    `on_step(done, total)` reports the progress."""
 
     def enabled() -> list[Source]:
         with db.read() as session:
@@ -363,34 +314,3 @@ async def refresh_all(client: httpx.AsyncClient, db: Database, on_step) -> int:
         return count
 
     return sum(await asyncio.gather(*(one(s) for s in sources)))
-
-
-def restore(session: Session, source_id: int, key: bytes) -> Article | None:
-    """Bring a filtered item back into the stream."""
-    item = session.get(SeenItem, (source_id, key))
-    if item is None or item.rejected_title is None:
-        return None
-    article = Article(
-        source_id=source_id,
-        seen_key=key,
-        url=item.rejected_url,
-        title=item.rejected_title,
-        published_at=item.rejected_date or item.first_seen,
-        unsummarized=(item.rejected_date or item.first_seen) < now() - FRESH_WINDOW,
-        restored=True,
-    )
-    item.rejected_title = item.rejected_url = item.rejected_date = item.reject_reason = None
-    session.add(item)
-    session.add(article)
-    session.flush()
-    return article
-
-
-def newest_first(since: timedelta):
-    """Articles that may be summarized without being asked for."""
-    return (
-        select(Article)
-        .where(Article.published_at >= now() - since, ~Article.unsummarized)
-        .where(Article.status != "hidden", Article.summary_error.is_(None))
-        .order_by(Article.published_at.desc())
-    )

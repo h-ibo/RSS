@@ -20,8 +20,6 @@ from app.config import APP_NAME, VERSION, data_dir
 from app.core import installer
 from app.core.service import Service
 from app.db.writer import Database
-from app.llm.anthropic import AnthropicSummarizer
-from app.llm.summarizer import prompt
 from app.security.transport import safe_client
 
 
@@ -45,33 +43,22 @@ def set_up_log() -> None:
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
         handlers=[handler],
     )
-    for name in ("httpx", "httpx2", "anthropic", "uvicorn", "trafilatura"):
+    for name in ("httpx", "uvicorn"):
         logging.getLogger(name).setLevel(logging.WARNING)  # httpx would log every address
 
 
 def self_test(url: str) -> None:
     """Used by CI on the packaged app, where a missing file shows only when it is needed."""
-    import keyring
-    import trafilatura
-
     with httpx.Client(follow_redirects=True, trust_env=False) as client:
         page = client.get(url)
         page.raise_for_status()
         if page.url.path != "/welcome/hello":
             raise SystemExit(f"unexpected page: {page.url.path}")
         base = str(page.url.join("/"))
-        for path in ("static/app.js", "static/vendor/htmx.min.js", "settings/ai", "ai/status"):
+        for path in ("static/app.js", "static/vendor/htmx.min.js", "settings/sources"):
             client.get(base + path).raise_for_status()
-    text = trafilatura.extract("<html><body><article><p>" + "Test text. " * 40 + "</p></article>")
-    if not text:
-        raise SystemExit("article extraction does not work")
-    prompt("short")
-    AnthropicSummarizer("key", "model")._client()
     if sys.platform != "linux":
         import webview  # noqa: F401
-
-        if "fail" in type(keyring.get_keyring()).__module__:
-            raise SystemExit("no system key store")
 
 
 def main() -> None:

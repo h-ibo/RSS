@@ -1,27 +1,22 @@
 [project]
 name = "haber-ozetleyici"
-version = "0.1.1"
-description = "A local-first desktop RSS reader that filters by your topics and summarizes in English."
+version = "0.2.0"
+description = "A desktop RSS reader that lists every headline of the day from the sites you follow."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
-    "anthropic>=2",
     "fastapi",
     "feedparser",
     "httpcore",
     "httpx",
     "jinja2",
-    "keyring",
-    "markdown-it-py",
     "nh3",
     "platformdirs",
-    "psutil",
     "pydantic",
     "python-multipart",
     "pywebview; sys_platform != 'linux'",
     "sqlmodel",
-    "trafilatura",
     "uvicorn",
 ]
 

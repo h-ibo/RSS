@@ -5,7 +5,7 @@ from functools import cache
 
 from app.config import LOCALES_DIR
 
-LANG = "en"  # of the interface and of the summaries
+LANG = "en"  # of the interface
 
 
 @cache

@@ -8,7 +8,6 @@ from app.api import views
 from app.config import APP_NAME, VERSION, WEB_DIR
 from app.core.service import Service
 from app.i18n import LANG, t
-from app.llm.providers import API_PROVIDERS
 
 env = Environment(
     loader=FileSystemLoader(WEB_DIR / "templates"),
@@ -34,7 +33,6 @@ def render(service: Service, template: str, **values: object) -> HTMLResponse:
         version=VERSION,
         updater=service.updater,
         unseen=settings.onboarded and settings.seen_version != VERSION,
-        providers=API_PROVIDERS,
         **values,
     )
     return HTMLResponse(html)
@@ -45,7 +43,7 @@ def page(service: Service, template: str, view: str, **values: object) -> HTMLRe
     version = service.broker.version
     with service.db.read() as session:
         nav = views.nav(session)
-    values = {"search": "", "topic": None} | values
+    values = {"search": "", "source": None} | values
     return render(
         service,
         template,
