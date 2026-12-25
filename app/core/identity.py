@@ -31,3 +31,8 @@ def clean_url(url: str) -> str:
 def item_key(source_id: int, guid: str | None, url: str) -> bytes:
     identity = f"guid:{guid.strip()}" if guid and guid.strip() else f"url:{clean_url(url)}"
     return hashlib.blake2b(f"{source_id}\0{identity}".encode(), digest_size=16).digest()
+
+
+def bare_host(url: str) -> str:
+    """The host without "www."; empty if the address has none."""
+    return (urlsplit(url).hostname or "").removeprefix("www.")

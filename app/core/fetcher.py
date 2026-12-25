@@ -16,7 +16,7 @@ from sqlmodel import Session, select
 
 from app.config import FETCH_CONCURRENCY, FRESH_WINDOW, FUTURE_TOLERANCE, now
 from app.core.extractor import MAX_TEXT
-from app.core.identity import clean_url, item_key
+from app.core.identity import bare_host, clean_url, item_key
 from app.core.matcher import match
 from app.db.models import Article, ArticleTopic, SeenItem, Source, Topic
 from app.db.writer import Database
@@ -90,11 +90,22 @@ def parse_feed(body: bytes, url: str, content_type: str = "") -> Feed:
             )
         )
     site = parsed.feed.get("link") or ""
+    if not is_web_url(site):
+        # Some feeds name no site and are served from another host, such as api.example.com.
+        origins = {urljoin(entry.url, "/") for entry in entries}
+        site = origins.pop() if len(origins) == 1 else ""
     return Feed(
         title=to_line(parsed.feed.get("title")) or httpx.URL(url).host,
-        site_url=site if is_web_url(site) else "",
+        site_url=site,
         entries=entries,
     )
+
+
+def better_title(title: str, site: str, site_name: str) -> str:
+    """Replace a title such as "www.example.com - Articles" with the name of the site."""
+    host = bare_host(site)
+    first = title.split()[0].lower().removeprefix("www.") if title.split() else ""
+    return (site_name or host) if host and first == host else title
 
 
 class _FeedLinks(HTMLParser):
@@ -102,11 +113,14 @@ class _FeedLinks(HTMLParser):
         super().__init__()
         self.links: list[str] = []
         self.anchors: list[str] = []
+        self.site_name = ""
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = dict(attrs)
         if tag == "a" and a.get("href"):
             self.anchors.append(a["href"])
+        if tag == "meta" and "og:site_name" in (a.get("property"), a.get("name")):
+            self.site_name = to_line(a.get("content"))
         if (
             tag == "link"
             and "alternate" in (a.get("rel") or "").lower().split()
@@ -116,10 +130,8 @@ class _FeedLinks(HTMLParser):
             self.links.append(a["href"])
 
 
-def feed_candidates(page: Fetched) -> list[str]:
+def feed_candidates(page: Fetched, finder: _FeedLinks) -> list[str]:
     """Addresses to try for a page that is not a feed, the most likely first."""
-    finder = _FeedLinks()
-    finder.feed(page.body.decode("utf-8", "replace"))
     declared = [urljoin(page.url, link) for link in finder.links]
     host = httpx.URL(page.url).host
     linked = set()
@@ -151,15 +163,22 @@ async def discover(client: httpx.AsyncClient, url: str) -> tuple[str, Feed]:
         raise FetchError("bad_url")
     page = await fetch(client, url, {"Accept": ACCEPT})
     try:
-        return page.url, await _parse(page)
+        feed = await _parse(page)
+        feed.title = better_title(feed.title, feed.site_url, "")
+        return page.url, feed
     except FetchError as exc:
         not_feed = exc
-    for candidate in feed_candidates(page):
+    finder = _FeedLinks()
+    finder.feed(page.body.decode("utf-8", "replace"))
+    for candidate in feed_candidates(page, finder):
         try:
             found = await fetch(client, candidate, {"Accept": ACCEPT})
-            return found.url, await _parse(found)
+            feed = await _parse(found)
         except FetchError:
             continue
+        feed.site_url = page.url  # the page that the person knows
+        feed.title = better_title(feed.title, page.url, finder.site_name)
+        return found.url, feed
     raise not_feed
 
 
@@ -274,6 +293,7 @@ async def refresh_source(client: httpx.AsyncClient, db: Database, source: Source
             session.add(row)
             if feed is None:
                 return 0
+            row.site_url = row.site_url or feed.site_url
             topics = list(session.exec(select(Topic)).all())
             count = len(store(session, row, feed, topics))
             row.etag = page.headers.get("etag")

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import re
 from datetime import timedelta
 
 import httpx
@@ -166,6 +167,21 @@ def test_feed_is_found_from_an_ordinary_link(service, web):
     web.pages["https://site.test/ai/feed/"] = rss(title="Section")
     url, feed = asyncio.run(fetcher.discover(service.client, "site.test"))
     assert (url, feed.title) == ("https://site.test/feed/", "Whole site")
+
+
+def test_feed_on_another_host_keeps_the_site(service, web):
+    web.pages["https://www.reg.test"] = (
+        b"<html><meta property='og:site_name' content='The Reg'>"
+        b"<link rel='alternate' type='application/rss+xml' href='https://api.reg.test/a'></html>"
+    )
+    item = {"title": "A", "link": "https://www.reg.test/a/1"}
+    feed_body = rss(item, title="www.reg.test - Articles")
+    web.pages["https://api.reg.test/a"] = feed_body
+    url, feed = asyncio.run(fetcher.discover(service.client, "www.reg.test"))
+    assert url == "https://api.reg.test/a"
+    assert (feed.title, feed.site_url) == ("The Reg", "https://www.reg.test")
+    no_site = re.sub(rb"<link>https?://[^<]*</link>", b"", feed_body, count=1)
+    assert fetcher.parse_feed(no_site, url).site_url == "https://www.reg.test/"
 
 
 def test_feed_is_found_at_the_usual_address(service, web):

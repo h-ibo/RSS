@@ -8,7 +8,7 @@
   {% for s in sources %}
   <li>
     <div class="item">
-      {% if s.icon %}<img class="site-icon" src="/sources/{{ s.id }}/icon" alt="">{% else %}<span class="badge c{{ s.id % 6 }}">{{ s.name[:1]|upper }}</span>{% endif %}
+      {% if s.icon %}<img class="site-icon" src="/sources/{{ s.id }}/icon" alt="">{% else %}<span class="badge c{{ s.id % 6 }}">{{ (s.name|replace("www.", ""))[:1]|upper }}</span>{% endif %}
       <div class="item-text"><strong>{{ s.name }}</strong><small>{{ s.feed_url }}</small></div>
       {% if s.last_error %}<span class="warn">⚠ {{ t("error." ~ s.last_error) }}</span>
       {% elif s.last_attempt %}<span class="ok">● <time datetime="{{ s.last_attempt|iso }}" data-format="time"></time></span>{% endif %}

@@ -6,7 +6,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin
 
 import httpx
-from sqlmodel import or_, select
+from sqlmodel import and_, or_, select
 
 from app.config import FETCH_CONCURRENCY, now
 from app.db.models import Source
@@ -15,6 +15,8 @@ from app.security.transport import FetchError, fetch
 
 MAX_ICON = 200 * 1024
 RETRY = timedelta(days=30)
+RETRY_MISSING = timedelta(days=1)
+ADD_WAIT = 6  # seconds that adding a source may wait for its icon
 # Recognized by content, not by what the site says. SVG is left out: it can carry scripts.
 SIGNATURES = {
     b"\x89PNG\r\n\x1a\n": "image/png",
@@ -61,12 +63,26 @@ async def find_icon(client: httpx.AsyncClient, site: str) -> tuple[bytes, str] |
     return None
 
 
+async def icon_for_new(client: httpx.AsyncClient, site: str) -> tuple[bytes, str] | None:
+    """The icon if it comes quickly. If not, the next refresh looks for it again."""
+    try:
+        async with asyncio.timeout(ADD_WAIT):
+            return await find_icon(client, site)
+    except TimeoutError:
+        return None
+
+
 async def update_icons(client: httpx.AsyncClient, db: Database) -> bool:
     """Look for the icons that were not looked for lately. True if any was found."""
 
     def missing() -> list[tuple[int, str]]:
         with db.read() as session:
-            due = or_(Source.icon_checked.is_(None), Source.icon_checked < now() - RETRY)
+            checked = Source.icon_checked
+            due = or_(
+                checked.is_(None),
+                checked < now() - RETRY,
+                and_(Source.icon.is_(None), checked < now() - RETRY_MISSING),
+            )
             sources = session.exec(select(Source).where(Source.enabled, due)).all()
             return [(s.id, s.site_url or s.feed_url) for s in sources]
 

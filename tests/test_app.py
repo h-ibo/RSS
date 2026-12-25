@@ -2,6 +2,7 @@ import json
 import re
 import time
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlmodel import select
@@ -109,6 +110,16 @@ def test_source_errors_and_delete(ready, service):
     with service.db.read() as session:
         for model in (Source, Article, SeenItem):
             assert session.exec(select(model)).all() == []
+
+
+def test_icon_is_there_as_soon_as_a_source_is_added(client, web):
+    web.pages[FEED] = rss({"title": "A", "link": "https://news.test/1"})
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 20
+    icon = httpx.Response(200, content=png)
+    web.pages["https://example.com/favicon.ico"] = icon  # the site that the feed names
+    page = client.post("/sources", data={"url": FEED, "next": "/welcome/sources"})
+    assert 'src="/sources/1/icon"' in page.text
+    assert client.get("/sources/1/icon").content == png
 
 
 def test_topic_delete_hides_its_articles(ready):

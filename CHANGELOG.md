@@ -2,6 +2,12 @@
 
 Versions follow [semantic versioning](https://semver.org/).
 
+## 0.1.1
+
+- The icon of a site is shown as soon as the site is added, not only after the first refresh.
+- Icons are also found when a feed is served from another host than the site (The Register).
+- Sources get the name of the site instead of a title such as "www.example.com - Articles".
+
 ## 0.1.0 (2026-12-24)
 
 - First working version: sources, topics, keyword filter, local summaries with Ollama, sentence
