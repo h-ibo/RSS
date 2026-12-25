@@ -7,18 +7,14 @@
   <span class="logo">{{ icon("rss") }}</span>
   <h1>{{ t("welcome.title") }}</h1>
   <p>{{ t("app.tagline") }}</p>
-  <a class="button primary" href="/welcome/ai">{{ t("welcome.start") }}</a>
+  <a class="button primary" href="/welcome/sources">{{ t("welcome.start") }}</a>
   {% else %}
-  <p class="fine">{{ t("welcome.step", n=number) }}</p>
   <h1>{{ t("welcome." ~ step) }}</h1>
   {% if error %}<p class="error" role="alert">{{ t("error." ~ error) }}</p>{% endif %}
-  {% if step == "ai" %}{% include "partials/ai_box.html" %}
-  {% elif step == "sources" %}{% include "partials/sources.html" %}
-  {% else %}{% include "partials/topics.html" %}{% endif %}
+  {% include "partials/sources.html" %}
   <footer class="card-foot">
-    <a class="button" href="/welcome/{{ steps[number - 1] }}">{{ t("welcome.back") }}</a>
-    {% if step == "topics" %}<form method="post" action="/welcome/finish"><button class="button primary">{{ t("welcome.finish") }}</button></form>
-    {% else %}<a class="button primary" href="/welcome/{{ steps[number + 1] }}">{{ t("welcome.next") }}</a>{% endif %}
+    <a class="button" href="/welcome/hello">{{ t("welcome.back") }}</a>
+    <form method="post" action="/welcome/finish"><button class="button primary">{{ t("welcome.finish") }}</button></form>
   </footer>
   {% endif %}
 </main>

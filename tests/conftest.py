@@ -1,13 +1,12 @@
-import json
-import re
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
 
 import httpx
 import pytest
-from keyring.errors import PasswordDeleteError
 
+from app.api import views
+from app.config import now
 from app.core.service import Service
 from app.db.writer import Database
 from app.security.transport import safe_client
@@ -55,69 +54,10 @@ class FakeWeb:
         return httpx.Response(200, content=page, headers={"content-type": kind})
 
 
-class FakeOllama:
-    """Speaks the parts of the Ollama API the app uses."""
-
-    def __init__(self) -> None:
-        self.running = True
-        self.models = ["llama3.1:8b"]
-        self.chats: list[dict] = []
-        self.answers: list[str] = []  # used first; then a summary made from the text
-
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        if not self.running:
-            raise httpx.ConnectError("refused")
-        if request.url.path == "/api/tags":
-            return httpx.Response(200, json={"models": [{"name": m} for m in self.models]})
-        body = json.loads(request.content)
-        if request.url.path == "/api/pull":
-            self.models.append(body["model"])
-            lines = [
-                {"status": "pulling", "digest": "a", "total": 100, "completed": c}
-                for c in (40, 100)
-            ]
-            return self._lines(lines)
-        if body["model"] not in self.models:
-            return httpx.Response(404, json={"error": "model not found"})
-        self.chats.append(body)
-        if self.answers:
-            text = self.answers.pop(0)
-        elif "format" in body:
-            first = re.search(r"\[1\] (.*)", body["messages"][1]["content"])[1]
-            text = json.dumps(
-                {
-                    "title": f"Summary: {first[:40]}",
-                    "summary": [{"text": first, "source": 1}],
-                    "category": "security_fix_or_scam",
-                }
-            )
-        else:
-            text = "## What happened\nAn **event** happened."
-        pieces = [text[i : i + 7] for i in range(0, len(text), 7)]
-        return self._lines([{"message": {"content": p}} for p in pieces] + [{"done": True}])
-
-    @staticmethod
-    def _lines(items: list[dict]) -> httpx.Response:
-        return httpx.Response(200, content="\n".join(json.dumps(i) for i in items).encode())
-
-
 @pytest.fixture(autouse=True)
-def vault(monkeypatch) -> dict:
-    """Stands in for the system key store, so that tests never touch the real one."""
-    store: dict = {}
-
-    def delete(service, name):
-        if store.pop(name, None) is None:
-            raise PasswordDeleteError
-
-    monkeypatch.setattr("keyring.get_password", lambda service, name: store.get(name))
-    monkeypatch.setattr(
-        "keyring.set_password", lambda service, name, key: store.update({name: key})
-    )
-    monkeypatch.setattr("keyring.delete_password", delete)
-    for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
-    return store
+def noon(monkeypatch):
+    """The day began 12 hours ago, so that no test depends on the time it runs at."""
+    monkeypatch.setattr(views, "day_start", lambda: now() - timedelta(hours=12))
 
 
 @pytest.fixture
@@ -126,15 +66,10 @@ def web() -> FakeWeb:
 
 
 @pytest.fixture
-def ollama() -> FakeOllama:
-    return FakeOllama()
-
-
-@pytest.fixture
 def db(tmp_path) -> Database:
     return Database(tmp_path / "test.sqlite3")
 
 
 @pytest.fixture
-def service(db, web, ollama) -> Service:
-    return Service(db, safe_client(httpx.MockTransport(web)), httpx.MockTransport(ollama))
+def service(db, web) -> Service:
+    return Service(db, safe_client(httpx.MockTransport(web)))

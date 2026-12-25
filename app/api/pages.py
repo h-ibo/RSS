@@ -8,14 +8,14 @@ from sqlmodel import select
 
 from app.api import views
 from app.api.render import page, render, service_of
-from app.config import VERSION, now
+from app.config import VERSION
 from app.core.service import Service
 from app.core.version import own_changelog
-from app.db.models import Source, Topic
+from app.db.models import Source
 
 router = APIRouter()
-TABS = ("sources", "topics", "ai", "general", "updates", "about")
-STEPS = ("hello", "ai", "sources", "topics")
+TABS = ("sources", "general", "updates", "about")
+STEPS = ("hello", "sources")
 
 
 def _error(code: str) -> str:
@@ -27,32 +27,32 @@ def today(service: Service = Depends(service_of)):
     if not service.settings.onboarded:
         return RedirectResponse("/welcome/hello", 303)
     with service.db.read() as session:
-        data = views.today(service, session)
+        data = views.today(session)
     return page(service, "today.html", "today", **data)
 
 
 @router.get("/stream")
 def stream(limit: int = 200, service: Service = Depends(service_of)):
     with service.db.read() as session:
-        data = views.listing(service, session, limit=max(1, min(limit, 5000)))
+        data = views.listing(session, limit=max(1, min(limit, 5000)))
     return page(service, "list.html", "stream", **data)
 
 
 @router.get("/starred")
 def starred(limit: int = 200, service: Service = Depends(service_of)):
     with service.db.read() as session:
-        data = views.listing(service, session, starred=True, limit=max(1, min(limit, 5000)))
+        data = views.listing(session, starred=True, limit=max(1, min(limit, 5000)))
     return page(service, "list.html", "starred", **data)
 
 
-@router.get("/topic/{topic_id}")
-def topic(topic_id: int, limit: int = 200, service: Service = Depends(service_of)):
+@router.get("/source/{source_id}")
+def source(source_id: int, service: Service = Depends(service_of)):
     with service.db.read() as session:
-        found = session.get(Topic, topic_id)
+        found = session.get(Source, source_id)
         if found is None:
             raise HTTPException(404)
-        data = views.listing(service, session, topic_id=topic_id, limit=max(1, min(limit, 5000)))
-    return page(service, "list.html", "topic", topic=found, **data)
+        data = views.today(session, found)
+    return page(service, "today.html", "source", source=found, **data)
 
 
 @router.get("/search")
@@ -61,58 +61,22 @@ def search(q: str = "", limit: int = 200, service: Service = Depends(service_of)
     if not q:
         return RedirectResponse("/stream", 303)
     with service.db.read() as session:
-        data = views.listing(service, session, search=q, limit=max(1, min(limit, 5000)))
+        data = views.listing(session, search=q, limit=max(1, min(limit, 5000)))
     return page(service, "list.html", "search", search=q, **data)
-
-
-@router.get("/rejected")
-def rejected(service: Service = Depends(service_of)):
-    with service.db.read() as session:
-        items = views.rejected(session)
-    return page(service, "rejected.html", "rejected", items=items)
 
 
 @router.get("/article/{article_id}/row")
 def row(article_id: int, service: Service = Depends(service_of)):
     with service.db.read() as session:
-        found = views.one(service, session, article_id)
+        found = views.one(session, article_id)
     if found is None or found.article.status == "hidden":
         return render(service, "partials/nothing.html")
     return render(service, "partials/row.html", row=found)
 
 
-def reader_response(service: Service, article_id: int, tab: str):
+def _sources(service: Service) -> list[Source]:
     with service.db.read() as session:
-        found = views.one(service, session, article_id)
-        if found is None:
-            raise HTTPException(404)
-        data = views.reader(service, session, found)
-    return render(
-        service,
-        "partials/reader.html",
-        reader=data,
-        row=found,
-        tab=tab,
-        problem=service.queue.problem,
-    )
-
-
-@router.get("/article/{article_id}/reader")
-def reader(article_id: int, tab: str = "short", service: Service = Depends(service_of)):
-    return reader_response(service, article_id, tab)
-
-
-def _setup_lists(service: Service) -> dict:
-    settings = service.settings
-    current_month = settings.tokens_month == f"{now():%Y-%m}"
-    with service.db.read() as session:
-        return {
-            "has_key": not service.local and bool(service.keys.load(settings.provider)),
-            "api_model": "" if service.local else service.api_model(settings.provider),
-            "tokens": settings.tokens_used if current_month else 0,
-            "sources": list(session.exec(select(Source).order_by(Source.id)).all()),
-            "topics": list(session.exec(select(Topic).order_by(Topic.id)).all()),
-        }
+        return list(session.exec(select(Source).order_by(Source.id)).all())
 
 
 @router.get("/settings/{tab}")
@@ -130,7 +94,7 @@ def settings(tab: str, error: str = "", service: Service = Depends(service_of)):
         next=f"/settings/{tab}",
         data_path=service.db.path,
         changes=own_changelog() if tab == "updates" else [],
-        **_setup_lists(service),
+        sources=_sources(service),
     )
 
 
@@ -138,27 +102,19 @@ def settings(tab: str, error: str = "", service: Service = Depends(service_of)):
 def welcome(step: str, error: str = "", service: Service = Depends(service_of)):
     if step not in STEPS:
         raise HTTPException(404)
-    number = STEPS.index(step)
     return render(
         service,
         "welcome.html",
         step=step,
-        number=number,
-        steps=STEPS,
         error=_error(error),
         next=f"/welcome/{step}",
-        **_setup_lists(service),
+        sources=_sources(service),
     )
 
 
 @router.get("/update/status")
 def update_status(service: Service = Depends(service_of)):
     return render(service, "partials/update.html")
-
-
-@router.get("/ai/status")
-async def ai_status(service: Service = Depends(service_of)):
-    return render(service, "partials/ai_status.html", ai=await service.model_status(), error="")
 
 
 @router.get("/events")

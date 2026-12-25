@@ -1,9 +1,8 @@
-Haber Özetleyici is a desktop RSS reader that shows only the stories on your topics and summarizes
-them in English.
+Haber Özetleyici is a desktop RSS reader that lists every headline of the day from the sites you
+follow. Click one and the story opens in your browser.
 
-**New in this version:** the app can update itself from now on, and a "What's new" page lists the
-changes. Adding a site no longer hangs on slow sites, site icons appear as soon as you add a site,
-also for sites such as The Register, and sources get a proper name.
+**New in this version:** no topics, no summaries and no AI any more, only the headlines. Your sites
+and starred stories stay; topics and summaries from earlier versions are deleted.
 
 **Download**
 
@@ -18,9 +17,5 @@ also for sites such as The Register, and sources get a proper name.
 - Some antivirus programs report unsigned apps like this one by mistake. `SHA256SUMS.txt` lets you
   check that your file is the one built here.
 
-**Summaries** need [Ollama](https://ollama.com/download) (free, on your own computer) or your own
-Anthropic, OpenAI or Google Gemini API key. Without them you still get the filtered headlines.
-
-This is an early version. Summaries are written by AI and can be wrong, so check the source before
-you act on one. Please report problems under
+This is an early version. Please report problems under
 [Issues](https://github.com/h-ibo/RSS/issues).

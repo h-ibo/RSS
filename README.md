@@ -1,7 +1,7 @@
 # Haber Özetleyici
 
-A desktop RSS reader for macOS and Windows. It shows only the stories that match your topics and
-summarizes them in English with a model that runs on your own computer.
+A desktop RSS reader for macOS and Windows. It lists every headline of the day from the sites you
+follow. Click one and the story opens on its own site, in your browser.
 
 **[Download for macOS (Apple Silicon) or Windows](https://github.com/h-ibo/RSS/releases/latest)**
 
@@ -10,25 +10,20 @@ This is an early version. The installers are not signed, so the first start need
 
 ## What works
 
-- Add a site or feed address; the app finds the RSS feed. Sources can be in other languages; the
-  summaries are in English
-- Topics with keywords and excluded words, matched without regard to accents or case
-- **Today**: at most 7 stories, by importance. **Stream**, **Read later**, search
-- **Filtered out**: what the filter dropped in the last 7 days and why, with a way back
-- Short summaries and a detailed version, written locally by [Ollama](https://ollama.com/download)
-- Click a summary sentence to see the sentence it rests on. Numbers, versions and CVE ids that are
-  not in the source are flagged
+- Add a site or feed address; the app finds the RSS feed
+- **Today**: every headline published today by your sites, newest first. Click a site in the sidebar
+  to see only its headlines
+- **Stream** for the days before, **Read later** for the ones you star, search
+- Looks for new headlines at start and every 30 minutes while it is open
 - Light and dark theme, keyboard shortcuts
 - Tells you about a new version, shows what changed and installs it with one button
-- Instead of Ollama, your own Anthropic, OpenAI or Google Gemini API key, kept in the key store of
-  the operating system
 
-Not there yet: matching by meaning, merging duplicate stories, the weekly
-digest and OPML.
+A feed holds only the latest headlines of a site. What a busy site published and dropped again while
+the app was closed cannot be shown.
 
 ## Run it from source
 
-You need [uv](https://docs.astral.sh/uv/) and, for summaries, [Ollama](https://ollama.com/download).
+You need [uv](https://docs.astral.sh/uv/).
 
 ```sh
 uv sync
@@ -37,17 +32,6 @@ uv run python -m app.main
 
 Add `--browser` to use your default browser instead of a window. Linux has no window support, so
 `--browser` is required there.
-
-## Summaries
-
-Summaries need one of these; without them the app still collects and filters headlines.
-
-- [Ollama](https://ollama.com/download), free and on your own computer. At least 8 GB of memory is
-  advised. The app offers to download a model (2 to 5 GB).
-- An API key of Anthropic, OpenAI or Google Gemini, which you pay for yourself.
-
-Small local models make mistakes, in facts and in what they call important. Check the source before
-you act on a story.
 
 ## First start of an installer
 
@@ -64,17 +48,13 @@ The installers are not signed yet, so the system warns about them.
 **What's new** in the sidebar shows the changes and has the **Update now** button. The app downloads
 the installer from this repository's releases, compares it with the checksum that GitHub gives for
 it, replaces itself and opens again. Version 0.1.0 cannot do this yet and has to be replaced by hand
-once. On macOS the app must be in the Applications folder, and because it is not signed yet, macOS may
-ask again for access to a stored API key.
+once. On macOS the app must be in the Applications folder.
 
 ## Privacy
 
 - No telemetry, no analytics, no account.
-- The app connects to the internet to download feeds, article pages and site icons, and to ask
-  GitHub at start and every 6 hours whether there is a newer version. Model downloads are made by Ollama. Remote
-  pictures in stories are never loaded.
-- With Ollama, article text goes only to the Ollama address in your settings, which is this computer
-  by default. If you choose an API provider, the text of summarized stories is sent to it.
+- The app connects to the internet to download feeds and site icons, and to ask GitHub at start and
+  every 6 hours whether there is a newer version. Stories open in your browser, not in the app.
 - Everything is stored in one SQLite file; **Settings > General** shows where, and can erase it.
 
 ## License

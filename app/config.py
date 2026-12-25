@@ -8,12 +8,11 @@ from platformdirs import user_data_dir
 
 APP_NAME = "Haber Özetleyici"
 APP_DIR_NAME = "HaberOzetleyici"
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 REPOSITORY = "h-ibo/RSS"
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCALES_DIR = ROOT / "locales"
-PROMPTS_DIR = ROOT / "prompts"
 WEB_DIR = ROOT / "app" / "web"
 
 MAX_BYTES = 5 * 1024 * 1024
@@ -23,16 +22,11 @@ CONNECT_TIMEOUT = 3.0  # for one address of a host that has more of them
 MAX_REDIRECTS = 3
 FETCH_CONCURRENCY = 8
 
-FRESH_WINDOW = timedelta(hours=48)
 FUTURE_TOLERANCE = timedelta(hours=24)
-MIN_RSS_CHARS = 400
 
 SEEN_KEEP = timedelta(days=90)
-REJECTED_KEEP = timedelta(days=7)
-FULL_TEXT_KEEP = timedelta(days=7)
 
-TODAY_WINDOW = timedelta(hours=24)
-TODAY_LIMIT = 7
+REFRESH_EVERY = 30 * 60  # seconds, while the app is open
 
 
 def data_dir() -> Path:

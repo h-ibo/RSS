@@ -2,18 +2,11 @@
 
 from datetime import timedelta
 
-from sqlalchemy import delete, update
-from sqlmodel import Session, col, select
+from sqlalchemy import delete
+from sqlmodel import Session, select
 
-from app.config import FULL_TEXT_KEEP, REJECTED_KEEP, SEEN_KEEP, now
-from app.db.models import Article, ArticleTopic, SeenItem, Source, Summary
-
-
-def delete_articles(session: Session, condition) -> None:
-    ids = select(Article.id).where(condition)
-    session.execute(delete(Summary).where(col(Summary.article_id).in_(ids)))
-    session.execute(delete(ArticleTopic).where(col(ArticleTopic.article_id).in_(ids)))
-    session.execute(delete(Article).where(condition))
+from app.config import SEEN_KEEP, now
+from app.db.models import Article, SeenItem, Source
 
 
 def clean(session: Session, keep_days: int) -> None:
@@ -28,15 +21,7 @@ def clean(session: Session, keep_days: int) -> None:
             )
         )
     session.execute(
-        update(SeenItem)
-        .where(SeenItem.first_seen < moment - REJECTED_KEEP)
-        .values(rejected_title=None, rejected_url=None, rejected_date=None, reject_reason=None)
-    )
-    delete_articles(
-        session, (~Article.starred) & (Article.created_at < moment - timedelta(days=keep_days))
-    )
-    session.execute(
-        update(Article)
-        .where(~Article.starred, Article.created_at < moment - FULL_TEXT_KEEP)
-        .values(full_text=None)
+        delete(Article).where(
+            ~Article.starred, Article.created_at < moment - timedelta(days=keep_days)
+        )
     )

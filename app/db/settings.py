@@ -8,25 +8,13 @@ from sqlmodel import select
 from app.db.models import Setting
 from app.db.writer import Database
 
-STANDARD_MODEL = "llama3.1:8b"
-LIGHT_MODEL = "llama3.2:3b"
-
 
 class Settings(BaseModel):
     theme: str = "system"  # system, light, dark
     onboarded: bool = False
-    provider: str = "ollama"  # or a key of API_PROVIDERS
-    api_models: dict[str, str] = {}  # provider: model, where it is not the default
-    model: str = STANDARD_MODEL  # the Ollama model
-    ollama_url: str = "http://127.0.0.1:11434"
-    light_mode: bool = False
-    pause_on_battery: bool = True
-    translated_titles: bool = True
     keep_days: int = 30
     last_refresh: str | None = None
     seen_version: str = ""  # whose changes the user has seen
-    tokens_month: str = ""  # "2026-12"
-    tokens_used: int = 0  # by API providers in that month
 
 
 def load_settings(db: Database) -> Settings:

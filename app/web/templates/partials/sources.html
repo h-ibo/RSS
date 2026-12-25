@@ -1,3 +1,4 @@
+{% from "icons.html" import site_icon %}
 <form class="add" method="post" action="/sources" data-busy="{{ t('sources.adding') }}">
   <input type="hidden" name="next" value="{{ next }}">
   <input name="url" required autocomplete="off" spellcheck="false" placeholder="{{ t('sources.placeholder') }}" aria-label="{{ t('sources.placeholder') }}">
@@ -8,7 +9,7 @@
   {% for s in sources %}
   <li>
     <div class="item">
-      {% if s.icon %}<img class="site-icon" src="/sources/{{ s.id }}/icon" alt="">{% else %}<span class="badge c{{ s.id % 6 }}" data-source="{{ s.id }}">{{ (s.name|replace("www.", ""))[:1]|upper }}</span>{% endif %}
+      {{ site_icon(s) }}
       <div class="item-text"><strong>{{ s.name }}</strong><small>{{ s.feed_url }}</small></div>
       {% if s.last_error %}<span class="warn">⚠ {{ t("error." ~ s.last_error) }}</span>
       {% elif s.last_attempt %}<span class="ok">● <time datetime="{{ s.last_attempt|iso }}" data-format="time"></time></span>{% endif %}

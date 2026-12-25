@@ -1,20 +1,20 @@
 {% extends "base.html" %}
-{% from "icons.html" import icon %}
+{% from "icons.html" import icon, site_icon %}
 {% block body_class %}app{% endblock %}
 {% block body %}
 <nav class="sidebar">
   <a class="brand" href="/">{{ app_name }}</a>
-  {% for name, href in [("today", "/"), ("stream", "/stream"), ("starred", "/starred"), ("rejected", "/rejected")] %}
+  {% for name, href in [("today", "/"), ("stream", "/stream"), ("starred", "/starred")] %}
   <a class="nav-item" href="{{ href }}"{% if view == name %} aria-current="page"{% endif %}>
     {{ icon(name) }}<span>{{ t("nav." ~ name) }}</span>
     {% if name == "starred" and nav.starred %}<span class="count">{{ nav.starred }}</span>{% endif %}
   </a>
   {% endfor %}
-  {% if nav.topics %}
-  <h2 class="nav-title">{{ t("nav.topics") }}</h2>
-  {% for item in nav.topics %}
-  <a class="nav-item" href="/topic/{{ item.id }}"{% if topic and topic.id == item.id %} aria-current="page"{% endif %}>
-    <i class="dot c{{ item.color % 6 }}"></i><span hx-disable>{{ item.name }}</span>
+  {% if nav.sources %}
+  <h2 class="nav-title">{{ t("nav.sources") }}</h2>
+  {% for item, count in nav.sources %}
+  <a class="nav-item" href="/source/{{ item.id }}"{% if source and source.id == item.id %} aria-current="page"{% endif %}>
+    {{ site_icon(item) }}<span hx-disable>{{ item.name }}</span>{% if count %}<span class="count">{{ count }}</span>{% endif %}
   </a>
   {% endfor %}
   {% endif %}
@@ -40,7 +40,6 @@
   </header>
   <div class="panes" id="panes" data-version="{{ list_version }}">
     <main class="list-pane" id="list">{% block list %}{% endblock %}</main>
-    <aside class="reader-pane" id="reader" aria-live="off"></aside>
   </div>
 </div>
 {% endblock %}
