@@ -54,7 +54,7 @@ jobs:
           test "$before" != "$(stat -f %i "$folder/Haber Özetleyici.app")"
           test "$(ls -A "$folder" | wc -l)" -eq 1
           pkill -f "$folder"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: macos
           path: dist/*.dmg
@@ -107,7 +107,7 @@ jobs:
           if (-not (Select-String "Window loaded" $log -Quiet)) { throw "the app did not open again" }
           if (-not (Test-Path "$env:RUNNER_TEMP\installed\_internal\CHANGELOG.md")) { throw "the files were not replaced" }
           Get-Process HaberOzetleyici | Stop-Process
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: windows
           path: dist/*.exe
